@@ -1,0 +1,164 @@
+# Builds the Windows x86_64 MiqiPet folder (tools/release_win.py), smoke-tests it (tools/smoke_win.py:
+# daemon, app, settings window, screenshots, the update apply script) and uploads an artifact (kept 2 days
+# for the 0.5 GB Actions storage cap: manual runs keep build/out/ and build/smoke/, push runs keep only
+# build/smoke/). This is where the Windows build comes from. Run it by hand (workflow_dispatch), or push
+# to main.
+#
+# The smoke test has a longer part (smoke_win.py --agents: the real claude / codex / pi command lines,
+# installed here with npm, hooked up through agents.py). It costs a few more minutes of a runner that
+# is billed double, so it only runs when the push touched the hook-up code (the "Full smoke?" step
+# lists the paths), or when a manual run asks for it (on by default: the run before a release).
+#
+# Publishing happens outside CI (the release signing key never goes to GitHub): download the artifact
+# into build/out/ next to the macOS files, then the maintainer's release tooling signs the Windows zip and adds it to the release.
+name: windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      skip_check:
+        description: "skip tools/build.py --check (the committed web/clawd.js is packaged as is)"
+        type: boolean
+        default: true
+      full_smoke:
+        description: "also hook up the real claude / codex / pi command lines (smoke_win.py --agents)"
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    paths:
+      - "*.py"
+      - "web/**"
+      - "assets/**"
+      - "tools/**"
+      - "hook/**"
+      - "VERSION"
+      - "MiqiPet.spec"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/windows.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      # tools/build.py --check hashes the sources byte for byte: keep the committed line endings
+      - name: No CRLF conversion
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      # full = "true" when the tool hook-up may have changed: agents.py, webapi.py, hook/, the smoke test, this file
+      - name: Full smoke?
+        id: scope
+        shell: pwsh
+        run: |
+          $full = $false
+          if ('${{ github.event_name }}' -eq 'workflow_dispatch') {
+            $full = '${{ inputs.full_smoke }}' -eq 'true'
+          } else {
+            $before = '${{ github.event.before }}'
+            if ($before -match '^0+$' -or -not $before) {
+              $full = $true   # a new branch: nothing to compare with
+            } else {
+              git fetch --quiet --depth=1 origin $before
+              if ($LASTEXITCODE -ne 0) { $full = $true } else {
+                $changed = git diff --name-only $before '${{ github.sha }}'
+                $changed | ForEach-Object { Write-Host "changed: $_" }
+                $full = [bool]($changed | Where-Object { $_ -match '^(agents\.py|webapi\.py|hook/|tools/smoke_win\.py|\.github/workflows/windows\.yml)' })
+              }
+            }
+          }
+          Write-Host "full smoke: $full"
+          Add-Content $env:GITHUB_OUTPUT "full=$($full.ToString().ToLower())"
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      # build.py --check also hashes the three Arduino libraries the wasm is drawn with, found in
+      # arduino-cli's library folder: the versions firmware.yml builds with (and a local build's)
+      - name: Arduino libraries for build.py --check
+        if: github.event_name != 'workflow_dispatch' || inputs.skip_check != true
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\arduino-cli"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Invoke-WebRequest "https://downloads.arduino.cc/arduino-cli/arduino-cli_1.5.1_Windows_64bit.zip" -OutFile "$dir\cli.zip"
+          Expand-Archive "$dir\cli.zip" -DestinationPath $dir -Force
+          Add-Content $env:GITHUB_PATH $dir
+          & "$dir\arduino-cli.exe" lib update-index
+          & "$dir\arduino-cli.exe" lib install --no-deps "Adafruit GFX Library@1.12.6" "ArduinoJson@7.4.3" "U8g2_for_Adafruit_GFX@1.8.0"
+
+      # A push runs tools/build.py --check (release_win.py only reports a mismatch, it still packages the
+      # committed web/clawd.js); a manual run skips it unless skip_check is turned off
+      - name: Build MiqiPet (PyInstaller) and zip it
+        shell: pwsh
+        run: |
+          $args = @()
+          if ('${{ github.event_name }}' -eq 'workflow_dispatch' -and '${{ inputs.skip_check }}' -eq 'true') { $args += '--skip-check' }
+          uv run tools/release_win.py @args
+
+      # One at a time and allowed to fail: a tool that will not install is reported by the smoke test as "not found"
+      - name: The agent command lines (full smoke only)
+        if: steps.scope.outputs.full == 'true'
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          foreach ($pkg in '@anthropic-ai/claude-code', '@openai/codex', '@mariozechner/pi-coding-agent') {
+            npm install -g --no-fund --no-audit $pkg
+            Write-Host "$pkg exit $LASTEXITCODE"
+          }
+          $global:LASTEXITCODE = 0
+
+      - name: Smoke test (daemon, hooks, app, settings window, Chinese paths, update script)
+        shell: pwsh
+        run: |
+          $args = @()
+          if ('${{ steps.scope.outputs.full }}' -eq 'true') { $args += '--agents' }
+          uv run python tools/smoke_win.py build/dist/MiqiPet --out build/smoke @args
+
+      - name: Smoke summary
+        if: always()
+        shell: pwsh
+        run: if (Test-Path build/smoke/summary.txt) { Get-Content build/smoke/summary.txt }
+
+      - name: Upload release zip to draft release (workflow_dispatch)
+        if: github.event_name == 'workflow_dispatch' && success()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "ci-win-${{ github.run_number }}"
+          $files = @()
+          $files += Get-ChildItem build/out/* -File | ForEach-Object { $_.FullName }
+          foreach ($f in @("build/smoke/summary.txt", "build/smoke/pet.png", "build/smoke/settings.png", "build/smoke/deck.png")) {
+            if (Test-Path $f) { $files += (Resolve-Path $f).Path }
+          }
+          gh release create $tag @files --draft --target "${{ github.sha }}" `
+            --title "CI Windows #${{ github.run_number }} (draft)" `
+            --notes "Temporary draft release for run ${{ github.run_id }} (${{ github.sha }}). Delete after download."
+
+      - name: Upload the zip, logs and screenshots
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiqiPet-windows-${{ github.run_number }}
+          if-no-files-found: warn
+          retention-days: 2
+          path: |
+            ${{ github.event_name == 'workflow_dispatch' && 'build/out/' || '' }}
+            build/smoke/*.png
+            build/smoke/*.log
+            build/smoke/*.txt
+            build/smoke/*.json
+            build/smoke/apply/**/apply.log

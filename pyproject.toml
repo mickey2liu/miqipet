@@ -1,0 +1,40 @@
+# The desktop app's project: `uv run app.py` and `uv sync` use this.
+# The scripts in tools/ keep their own `# /// script` headers and run with `uv run tools/<x>.py`: they only
+# need the standard library (package.py: cryptography), so they must not drag in pywebview.
+[project]
+name = "miqipet"
+# A placeholder: the app's real version is the VERSION file next to this one (server.APP_VERSION reads it,
+# MiqiPet.spec and tools/release.sh read it). Nothing is installed from this project (package = false), so
+# there is nothing a dynamic version could feed. Bump VERSION, not this.
+version = "0.0.0"
+description = "MiqiPet: a desktop pet for AI coding agents, its menu bar icon and settings window"
+requires-python = ">=3.12"
+# pyserial and bleak are the daemon's (hook/plugin/scripts/daemon.py), run in this process by
+# `app.py --daemon`: the list must stay a superset of its header so the PyInstaller build has them.
+dependencies = [
+  "pywebview>=6",
+  "pyserial>=3.5",
+  "bleak>=1.0",
+  "cryptography>=42",
+  "pystray>=0.19; sys_platform == 'win32'",   # desktop_tray.py: the Windows tray
+  "pillow>=10; sys_platform == 'win32'",
+  # Linux: pywebview's Qt backend (desktop_linux.py). PySide6 (LGPL), not PyQt (GPL). Since 6.12 QtWebEngine
+  # is its own wheel; the three together are PySide6 without QtPdf (Addons has QtWebChannel)
+  "PySide6-Essentials>=6.12; sys_platform == 'linux'",
+  "PySide6-Addons>=6.12; sys_platform == 'linux'",
+  "PySide6-WebEngine>=6.12; sys_platform == 'linux'",
+  "QtPy>=2.4; sys_platform == 'linux'",
+  "pyobjc-framework-usernotifications>=10; sys_platform == 'darwin'",   # notify.py: clickable notifications in the .app
+  "pyobjc-framework-applicationservices>=10; sys_platform == 'darwin'",   # mac_windows.py: a session's window (辅助功能)
+  "esptool>=5",      # hardware.py: flashing the board from the 设备 page
+]
+
+[dependency-groups]
+# `uv sync --group build` / `uv run --group build pyinstaller ...`: only for tools/release.sh
+build = [
+  "pyinstaller>=6.22,<7",
+  "pyinstaller-hooks-contrib",
+]
+
+[tool.uv]
+package = false

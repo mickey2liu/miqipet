@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>MiqiPet 设置</title>
+  <link rel="stylesheet" href="settings.css">
+  <script type="module" src="settings.js"></script>
+</head>
+<body>
+<div class="app">
+
+<nav class="sidebar" aria-label="设置">
+  <p class="brand"><img class="brand__mark" src="lockup-dark.svg" alt="MiqiPet" width="160" height="40"><span class="brand__tag">INSERT COIN TO CONFIGURE</span></p>
+  <a class="nav" href="#styles" data-page="styles"><span class="nav__num">01</span>样式</a>
+  <a class="nav" href="#agents" data-page="agents"><span class="nav__num">02</span>工具接入</a>
+  <a class="nav" href="#pet" data-page="pet"><span class="nav__num">03</span>桌面宠物</a>
+  <a class="nav" href="#deck" data-page="deck"><span class="nav__num">04</span>副屏看板</a>
+  <a class="nav" href="#device" data-page="device" hidden><span class="nav__num">05</span>Buddy</a>
+  <p class="side-warn" id="side-warn" hidden>■ 后台没有运行，宠物不会跟着工具动。退出 MiqiPet 再打开试试</p>
+  <div class="side-foot">
+    <a class="gear" href="#account" id="gear" data-page="account">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" fill-rule="evenodd" d="M6 0h4v2H6zM6 14h4v2H6zM0 6h2v4H0zM14 6h2v4h-2zM2 2h2v2H2zM12 2h2v2h-2zM2 12h2v2H2zM12 12h2v2h-2zM4 4h8v8H4zM6 6v4h4V6z"/></svg>
+      <b>设置</b><span class="gear__en">SETUP</span>
+      <i class="gear__new" id="gear-dot" hidden>NEW</i>
+    </a>
+  </div>
+</nav>
+
+<main>
+
+<!-- 样式 -->
+<section class="page page--split" id="page-styles" hidden>
+<div class="styles-left">
+  <header class="page-head"><h1><b>01</b>样式</h1>
+    <div class="segmented" id="style-target" hidden title="给桌面宠物选，还是给插着的 Buddy 选"><button data-v="pet">桌面宠物</button><button data-v="board">Buddy</button></div></header>
+  <div class="styles-top">
+    <figure class="bezel">
+      <div class="bezel__screen">
+        <canvas id="preview" width="240" height="240" aria-label="固件真实画面预览"></canvas>
+        <div class="bezel__still" id="preview-still" hidden></div>
+      </div>
+      <figcaption id="preview-caption"><i class="dot dot--on"></i>LIVE · 固件真实画面 · 正在播放示例</figcaption>
+    </figure>
+    <div class="style-info">
+      <h1 class="style-info__name"><span id="style-num">01</span> <span id="style-name">经典</span></h1>
+      <p class="chips">
+        <span class="chip chip--green" id="style-current" hidden>正在使用</span>
+        <span class="chip chip--yellow" id="style-warn" hidden></span>
+      </p>
+      <p class="style-info__tagline" id="style-tagline"></p>
+      <p class="style-info__meta" id="style-meta"></p>
+      <div class="style-info__actions">
+        <button class="btn btn--primary" id="apply-style">用这个样式</button>
+        <button class="btn btn--primary" id="install-style" hidden>下载</button>
+      </div>
+      <p class="result" id="style-result" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+</div>
+<div class="styles-right">
+<div id="styles-board" hidden>
+  <div class="section-head"><h2>Buddy 上的样式</h2><span class="hint">悬停预览 · 点击选中 · 固件里自带，不用下载</span></div>
+  <div class="tiles" id="board-tiles" role="radiogroup" aria-label="Buddy 上的样式"></div>
+  <p class="note" id="board-note" role="status" aria-live="polite"></p>
+</div>
+<div id="styles-pet">
+  <div class="section-head"><h2>全部样式</h2><span class="hint">悬停预览 · 点击选中</span></div>
+  <div class="tiles" id="tiles" role="radiogroup" aria-label="内置样式"></div>
+</div>
+</div>
+</section>
+
+<!-- 工具接入 -->
+<section class="page" id="page-agents" hidden>
+  <header class="page-head"><h1><b>02</b>工具接入</h1></header>
+  <div class="agents" id="agents"><p class="note">正在检测…</p></div>
+</section>
+
+<!-- 桌面宠物 -->
+<section class="page" id="page-pet" hidden>
+  <header class="page-head"><h1><b>03</b>桌面宠物</h1></header>
+  <div class="pet-layout">
+    <figure class="pet-specimen">
+      <div class="pet-card"><canvas id="pet-preview" width="240" height="240" aria-label="桌面宠物样子"></canvas></div>
+      <figcaption id="pet-caption">和桌面上的宠物同一个样式</figcaption>
+    </figure>
+    <div class="settings-list">
+      <p class="panel__bar">■ OPTIONS</p>
+      <label class="setting"><span>显示桌面宠物</span><input type="checkbox" class="switch" data-pref="show"></label>
+      <div class="setting"><span>层级<small>置顶在所有窗口上面；贴桌面在壁纸上、所有窗口下面，不挡事</small></span>
+        <div class="segmented" id="pet-level"><button data-v="top">置顶</button><button data-v="normal">普通</button><button data-v="desktop">贴桌面</button></div></div>
+      <label class="setting"><span>鼠标穿透<small>点到宠物的地方直接落到它底下；拖动和右键要先关掉这个</small></span><input type="checkbox" class="switch" data-pref="click_through"></label>
+      <label class="setting"><span>全屏应用上也显示</span><input type="checkbox" class="switch" data-pref="fullscreen"></label>
+      <label class="setting"><span>贴边更多<small id="snap-more-note">拖到顶边附近也会贴上去；贴底边和左右边时让开程序坞和菜单栏</small></span><input type="checkbox" class="switch" data-pref="snap_more"></label>
+      <label class="setting"><span>眼睛跟着鼠标</span><input type="checkbox" class="switch" data-pref="gaze"></label>
+      <div class="setting"><span>大小</span>
+        <div class="segmented" id="pet-scale"><button data-v="1">1×</button><button data-v="2">2×</button></div></div>
+      <label class="setting"><span>等待或出错时边框闪烁</span><input type="checkbox" class="switch" data-pref="flash"></label>
+      <label class="setting"><span>等你批准或出错时发系统通知<small>会话所在的终端已经在最前面时不发；点通知回到那个终端（安装版）</small></span><input type="checkbox" class="switch" data-pref="notify"></label>
+      <div class="setting setting--warn" id="notify-denied" hidden><span>系统没有允许 MiqiPet 发通知<small>开关开着也收不到。在系统设置的「通知 → MiqiPet」里打开「允许通知」</small></span><button class="btn btn--small" id="open-notify-settings">打开系统设置</button></div>
+      <label class="setting" id="precise-jump-row"><span>精确跳到窗口<small>点会话时，在终端开着的多个窗口里按标题找到会话所在的那一个切到前面。需要 macOS 的「辅助功能」权限：MiqiPet 只读窗口标题、切换窗口，不读窗口里的内容。关着时照样能跳：IDE、iTerm2、终端、Herdr、tmux、WezTerm、kitty 本来就能跳到具体位置，其他终端只切到前面</small></span><input type="checkbox" class="switch" data-pref="precise_jump"></label>
+      <div class="setting setting--warn" id="ax-denied" hidden><span>还差一步：给 MiqiPet 辅助功能权限<small>打开「系统设置 → 隐私与安全性 → 辅助功能」，把 MiqiPet 的开关打开（列表里没有就点 + 从「应用程序」里加上）。没打开之前，点会话只会把终端切到前面</small></span><button class="btn btn--small" id="open-ax-settings">打开系统设置</button></div>
+      <label class="setting"><span>同时响一声提示音</span><input type="checkbox" class="switch" data-pref="sound"></label>
+      <label class="setting"><span>登录时启动 MiqiPet</span><input type="checkbox" class="switch" id="login-item"></label>
+    </div>
+  </div>
+  <div class="footer-row">
+    <button class="btn" id="pet-home">↘ 把宠物移回屏幕右下角</button>
+    <button class="btn btn--ghost" id="onb-replay">▶ 重看新手引导</button>
+    <span class="result" id="pet-result" role="status" aria-live="polite"></span>
+  </div>
+</section>
+
+<!-- 副屏看板 -->
+<section class="page" id="page-deck" hidden>
+  <header class="page-head">
+    <h1><b>04</b>副屏看板</h1>
+    <span class="chip chip--grey" id="deck-status-chip">未开启</span>
+  </header>
+
+  <div class="panel deck-stage">
+    <div class="panel__bar deck-stage__bar">
+      <span>■ 显示器布局</span>
+      <span class="deck-stage__right">
+        <span class="mono" id="deck-count">—</span>
+        <button class="btn btn--primary btn--small" id="deck-preview-top" type="button">▶ 主屏预览</button>
+        <button class="btn btn--ghost btn--small" id="deck-rescan" type="button">↻ 重新检测</button>
+      </span>
+    </div>
+    <div class="deck-map" id="deck-map" role="radiogroup" aria-label="已连接的显示器"></div>
+    <p class="deck-banner" id="deck-banner"></p>
+  </div>
+
+  <div class="settings-list deck-options">
+    <p class="panel__bar">■ 看板选项</p>
+    <label class="setting"><span>显示副屏看板</span><input type="checkbox" class="switch" data-pref="deck_show"></label>
+    <label class="setting"><span>接入副屏时自动显示</span><input type="checkbox" class="switch" data-pref="deck_auto"></label>
+    <div class="setting"><span>目标屏幕</span>
+      <div class="arcade-select" id="deck-screen">
+        <button class="arcade-select__btn" id="deck-screen-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
+          <span class="arcade-select__label" id="deck-screen-label">自动选择副屏</span>
+          <i class="arcade-select__arrow" aria-hidden="true">▾</i>
+        </button>
+        <div class="arcade-select__menu" id="deck-screen-menu" role="listbox" aria-label="目标屏幕" hidden></div>
+      </div>
+    </div>
+    <div class="setting"><span>层级<small>普通铺满不挡其他窗口；贴桌面位于所有窗口之下；置顶常驻最前</small></span>
+      <div class="segmented" id="deck-level"><button data-v="normal" type="button">普通</button><button data-v="desktop" type="button">贴桌面</button><button data-v="top" type="button">置顶</button></div></div>
+    <label class="setting"><span>沉浸铺满副屏<small id="deck-immersive-note">副屏置顶时覆盖顶部菜单栏与程序坞</small></span><input type="checkbox" class="switch" data-pref="deck_immersive"></label>
+    <label class="setting"><span>等待或出错时边缘闪烁</span><input type="checkbox" class="switch" data-pref="deck_flash"></label>
+  </div>
+
+  <div class="footer-row">
+    <button class="btn btn--primary" id="deck-preview-btn" type="button">▶ 主屏预览</button>
+    <button class="btn btn--ghost" id="deck-open-styles" type="button">切换样式</button>
+    <span class="result" id="deck-result" role="status" aria-live="polite"></span>
+  </div>
+</section>
+
+<!-- Buddy（hardware.py） -->
+<section class="page" id="page-device" hidden>
+  <header class="page-head"><h1><b>05</b>Buddy</h1></header>
+  <p class="intro">MiqiPet Buddy 用 USB 线插到这台电脑上，就能在这里调屏幕、升级固件。Buddy 的样式在「样式」页顶上切到「Buddy」再选。</p>
+  <p class="note warn" id="dev-old" hidden>后台是旧版本，认不出 Buddy。退出 MiqiPet 再打开一次就好。</p>
+  <div class="settings-list">
+    <p class="panel__bar">■ LINK</p>
+    <div class="setting"><span>连接<small id="dev-link-detail">—</small></span><span class="chip chip--grey" id="dev-link">—</span></div>
+    <div class="setting"><span>串口<small>一般选「自动」；插了好几块板子时指定一个</small></span>
+      <div class="arcade-select" id="dev-port">
+        <button class="arcade-select__btn" id="dev-port-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
+          <span class="arcade-select__label" id="dev-port-label">自动</span>
+          <i class="arcade-select__arrow" aria-hidden="true">▾</i>
+        </button>
+        <div class="arcade-select__menu" id="dev-port-menu" role="listbox" aria-label="串口" hidden></div>
+      </div>
+    </div>
+  </div>
+  <div class="settings-list dev-block" id="dev-screen">
+    <p class="panel__bar">■ SCREEN</p>
+    <div class="setting"><span>方向</span>
+      <div class="segmented" id="dev-rotation"><button data-v="0">0°</button><button data-v="1">90°</button><button data-v="2">180°</button><button data-v="3">270°</button></div></div>
+    <div class="setting"><span>亮度<small id="dev-brightness-text">—</small></span>
+      <div class="segmented" id="dev-brightness"><button data-v="20">20%</button><button data-v="40">40%</button><button data-v="60">60%</button><button data-v="80">80%</button><button data-v="100">100%</button></div></div>
+    <div class="setting"><span>测试<small>屏幕上会出现一个小人，干 2 秒活就离开</small></span><button class="btn" id="dev-test">发一个测试小人</button></div>
+  </div>
+  <div class="settings-list dev-block">
+    <p class="panel__bar">■ FIRMWARE</p>
+    <div class="setting"><span>固件版本<small id="dev-fw-detail">—</small></span><span class="mono" id="dev-fw">—</span></div>
+    <div class="setting"><span>烧录固件<small>选一个 .bin（自己编译的，或仓库 Release 里的 miqipet-esp32c3.bin）。会清掉板子上保存的设置，烧完自动重新发一遍。烧录要用 USB 线，大约 30 秒，中途别拔线</small></span>
+      <div class="dev-actions"><button class="btn btn--primary" id="dev-flash-file">从文件烧录…</button></div></div>
+    <div class="setting" id="dev-progress-row" hidden><span>进度<small id="dev-progress-text">—</small></span><progress id="dev-progress" max="100" value="0"></progress></div>
+  </div>
+  <div class="footer-row"><span class="result" id="dev-result" role="status" aria-live="polite"></span></div>
+</section>
+
+<!-- 设置（SETUP） -->
+<section class="page" id="page-account" hidden>
+  <header class="page-head"><h1>设置</h1></header>
+  <div class="panel about">
+    <p class="panel__bar">■ 关于</p>
+    <div class="about__row">
+      <span class="about__version">MiqiPet <span class="mono" id="app-version">v—</span></span>
+      <span class="chip chip--yellow" id="update-chip" hidden></span>
+      <div class="spacer"></div>
+      <button class="btn btn--small" id="update-check">检查更新</button>
+      <button class="btn btn--primary btn--small" id="update-install" hidden>下载并安装</button>
+      <button class="btn btn--small" id="update-page" hidden>打开下载页</button>
+    </div>
+    <div class="progress" id="update-progress" hidden><i id="update-bar"></i></div>
+    <p class="result" id="update-result" role="status" aria-live="polite"></p>
+    <div class="about__notes" id="update-notes" hidden>
+      <h3 id="update-title"></h3>
+      <pre id="update-notes-text"></pre>
+    </div>
+    <p class="note" id="update-hint"></p>
+    <label class="setting about__setting"><span>自动检查更新<small>启动后和每 6 小时查询一次有没有新版本，有的话在菜单里提示，不会自动下载。查询时只发送 MiqiPet 的版本号、系统类型和处理器架构。关闭后只在点「检查更新」时查询</small></span><input type="checkbox" class="switch" data-pref="update_auto"></label>
+    <div class="about__row about__legal">
+      <span class="note">开源软件，以 GPL-3.0 许可发布。第三方组件的许可见源码仓库的 THIRD-PARTY-NOTICES</span>
+      <div class="spacer"></div>
+      <button class="btn btn--small" id="open-source">查看源码</button>
+    </div>
+  </div>
+</section>
+
+</main>
+</div>
+
+<!-- 新手引导：第一次打开时盖在整个窗口上（web/onboarding.js） -->
+<div class="onb" id="onboarding" hidden role="dialog" aria-modal="true" aria-label="新手引导">
+  <div class="onb__frame" id="onb-frame">
+    <header class="onb__bar">
+      <span class="label"><i class="onb__led"></i>MIQIPET // 新手引导</span>
+      <span class="label onb__count" id="onb-count">STAGE 1/4</span>
+    </header>
+
+    <!-- ① 欢迎 -->
+    <section class="onb__step onb-hello" data-step="1">
+      <p class="label onb-hello__ready"><b>[ 1P READY ]</b> / INSERT COIN</p>
+      <h1 class="onb-logo" data-text="MIQIPET">MIQIPET</h1>
+      <p class="label onb-hello__sub">YOUR AI CODING BUDDY</p>
+      <div class="onb-screen onb-screen--orange onb-hello__screen"><canvas width="240" height="240" data-screen="hello" aria-label="桌面宠物的真实画面"></canvas><span class="onb-heart" aria-hidden="true"></span></div>
+      <p class="onb-type"><span id="onb-type"></span><i class="onb-caret"></i></p>
+    </section>
+
+    <!-- ② 接入工具 -->
+    <section class="onb__step onb-link" data-step="2" hidden>
+      <div class="onb-head">
+        <div>
+          <h2><b>STAGE 02</b>接入你的 AI 编程工具</h2>
+          <p>我在你电脑上找到了这些工具。接入后，它们干活时我会跟着动。</p>
+        </div>
+      </div>
+      <div class="onb-link__body" id="onb-link-body">
+        <svg class="onb-wires" id="onb-wires" aria-hidden="true"></svg>
+        <figure class="onb-link__pet">
+          <div class="onb-screen onb-screen--cyan"><canvas width="240" height="240" data-screen="link" aria-label="桌面宠物的真实画面"></canvas></div>
+          <figcaption class="label"><i class="dot dot--on"></i><span id="onb-link-count">正在检测…</span></figcaption>
+        </figure>
+        <div class="onb-carts" id="onb-carts"></div>
+      </div>
+    </section>
+
+    <!-- ③ 看懂宠物 -->
+    <section class="onb__step onb-know" data-step="3" hidden>
+      <div class="onb-head">
+        <div>
+          <h2><b>STAGE 03</b>看懂你的宠物</h2>
+          <p>不用切窗口找进度：瞟一眼宠物和菜单栏就知道。</p>
+        </div>
+      </div>
+      <div class="onb-know__body">
+        <div class="onb-desk">
+          <div class="onb-desk__menubar"><span class="onb-desk__apple"></span><b>Finder</b><span>文件</span><span>编辑</span><span>显示</span><i class="spacer"></i>
+            <span class="onb-spot onb-desk__icon"><i class="onb-glyph"></i></span><span class="mono" id="onb-clock">14:32</span></div>
+          <div class="onb-term" aria-hidden="true">
+            <div class="onb-term__bar"><i></i><i></i><i></i><span>~/my-app — claude</span></div>
+            <div class="onb-term__body">
+              <p class="onb-term__you">&gt; 登录页的报错提示太小了，放大一点</p>
+              <p><b>●</b> Read src/login.css</p>
+              <p><b>●</b> Edit src/login.css <em>+6 −2</em></p>
+              <p class="onb-term__done">✓ 改好了：报错字号 12 → 14，加了红色边框</p>
+              <p class="onb-term__you">&gt; 给设置页加一个导出按钮</p>
+              <p><b>●</b> Read src/export.ts</p>
+              <p><b>●</b> Read src/settings.ts</p>
+              <p><b>●</b> Edit src/settings.ts <em>+42 −3</em></p>
+              <p><b>●</b> Bash npm test</p>
+              <p class="onb-term__ask">需要你批准：运行 npm test？</p>
+              <p class="onb-term__ask">❯ 1. 允许　 2. 拒绝<i class="onb-caret"></i></p>
+            </div>
+          </div>
+          <div class="onb-bubble onb-bubble--menu"><b>01 · 菜单栏</b>我住在菜单栏。点这个图标：看在跑的会话、换样式、打开设置。有会话等你批准时它变黄，出错变红。</div>
+          <div class="onb-bubble onb-bubble--pet"><b>02 · 桌面</b>这是我。等你批准时我会闪，点我直接跳回那个终端；可以拖到屏幕任何地方，贴边会吸住，右键有菜单。</div>
+          <div class="onb-spot onb-desk__pet"><div class="onb-screen onb-screen--plain" id="onb-desk-card"><canvas width="240" height="240" data-screen="desk" aria-label="桌面宠物"></canvas></div></div>
+        </div>
+        <div class="panel onb-legend">
+          <p class="panel__bar">■ 三种状态</p>
+          <div class="onb-legend__row"><div class="onb-screen onb-screen--mini" data-mood="working"><canvas width="240" height="240" data-screen="working"></canvas></div>
+            <div><h3 class="c-cyan">干活中 · BUSY</h3><p>工具在跑，我也跟着忙。几个会话同时跑，屏幕上一起显示。</p></div></div>
+          <div class="onb-legend__row"><div class="onb-screen onb-screen--mini" data-mood="waiting"><canvas width="240" height="240" data-screen="waiting"></canvas></div>
+            <div><h3 class="c-yellow">等你批准 · WAITING</h3><p>边框闪烁、菜单栏图标变黄：该你回去看一眼了。</p></div></div>
+          <div class="onb-legend__row"><div class="onb-screen onb-screen--mini" data-mood="done"><canvas width="240" height="240" data-screen="done"></canvas></div>
+            <div><h3 class="c-green">完成 · DONE</h3><p>干完了我会开心一下，然后等下一轮。</p></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ④ 选样式 -->
+    <section class="onb__step onb-pick" data-step="4" hidden>
+      <div class="onb-head">
+        <div>
+          <h2><b>STAGE 04</b>插一盘卡带</h2>
+          <p>样式像游戏卡带，随时能换。先挑一个顺眼的，以后在「样式」页随时换。</p>
+        </div>
+      </div>
+      <div class="onb-pick__body">
+        <figure class="onb-pick__show">
+          <div class="onb-screen onb-screen--orange onb-pick__screen"><canvas width="240" height="240" data-screen="pick" aria-label="样式预览"></canvas><div class="onb-still" id="onb-still" hidden></div></div>
+          <figcaption>
+            <h3 id="onb-pick-name">经典</h3>
+            <p class="onb-pick__tagline" id="onb-pick-tagline"></p>
+            <button class="btn btn--primary" id="onb-pick-use">用这个样式</button>
+            <p class="result" id="onb-pick-result" role="status" aria-live="polite"></p>
+          </figcaption>
+        </figure>
+        <div class="onb-shelf" id="onb-shelf" role="radiogroup" aria-label="样式"></div>
+      </div>
+    </section>
+
+    <footer class="onb__foot">
+      <button class="btn btn--ghost" id="onb-prev">‹ 上一步</button>
+      <ol class="onb-map" id="onb-map">
+        <li data-go="1"><i>1</i><span>欢迎</span></li>
+        <li data-go="2"><i>2</i><span>接入工具</span></li>
+        <li data-go="3"><i>3</i><span>看懂宠物</span></li>
+        <li data-go="4"><i>4</i><span>选样式</span></li>
+      </ol>
+      <button class="btn btn--primary" id="onb-next">下一步 ›</button>
+    </footer>
+  </div>
+</div>
+
+<template id="agent-row">
+  <article class="agent">
+    <div class="agent__main">
+      <div class="agent__icon"></div>
+      <div class="agent__text">
+        <h3 class="agent__name"><span class="agent__title"></span><span class="chip agent__chip"></span><span class="chip chip--yellow agent__new" hidden></span></h3>
+        <p class="agent__sub"></p>
+        <p class="agent__note"></p>
+      </div>
+      <div class="agent__actions"></div>
+    </div>
+    <pre class="agent__output" hidden></pre>
+  </article>
+</template>
+
+</body>
+</html>

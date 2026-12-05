@@ -1,0 +1,4 @@
+# Mount MiqiPet in the host-side DSH runtime.
+- insert:
+    - id: miqipet
+      name: miqipet-dsh

@@ -1,0 +1,197 @@
+/* The pet: a square screen in a thin frame, nothing else. The window is transparent around it so
+   the shadow and the alert ring show; MARGIN in app.py must match the padding below, BORDER the
+   border. Same arcade look as the settings window and the website: square corners, a thick
+   purple-grey frame, and a stepped (not faded) flash in the theme's alert colour. */
+:root {
+  --scale: 1;
+  --frame: #2c2739;
+  --alert: #fde400;
+}
+
+html, body {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+body {
+  padding: 12px;   /* room for the shadow and the alert ring */
+}
+
+html.win, html.win body { background: var(--frame); }
+html.win body { padding: 0; }
+html.win .card { box-shadow: none; }
+
+.card {
+  position: relative;
+  width: calc(240px * var(--scale));
+  height: calc(240px * var(--scale));
+  border: 4px solid var(--frame);
+  overflow: hidden;
+  background: #000;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+/* A session waiting for approval or failing: the frame flashes in the theme's colour for it,
+   two steps a cycle like the website's alert-flash */
+.card[data-alert] {
+  animation: flash 0.9s steps(2, jump-none) infinite;
+}
+
+@keyframes flash {
+  from { border-color: var(--alert); box-shadow: 0 0 0 2px var(--alert), 0 0 22px var(--alert), 0 6px 18px rgba(0, 0, 0, 0.45); }
+  to { border-color: var(--frame); box-shadow: 0 0 0 0 transparent, 0 0 0 transparent, 0 6px 18px rgba(0, 0, 0, 0.45); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card[data-alert] { animation: none; border-color: var(--alert); box-shadow: 0 0 0 2px var(--alert), 0 0 22px var(--alert); }
+}
+
+/* The hover banner: the session under the mouse, along the bottom of the screen (the window has
+   no room outside the card). An arcade scoreboard:
+   the tool's badge and the title, then up to three cells, a small label over its value: STATE in
+   the state's colour, CONTEXT orange, SPEED yellow. The last two only when hook.py could read
+   them; STATE takes the width they leave. */
+.dock {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+
+.banner {
+  --st: #00eefc;
+  display: flex;
+  flex-direction: column;
+  gap: calc(3px * var(--scale));
+  padding: calc(4px * var(--scale)) calc(5px * var(--scale)) calc(5px * var(--scale));
+  background: rgba(21, 17, 33, 0.95);
+  border-top: 2px solid var(--frame);
+  color: #f3eefc;
+  font: calc(10px * var(--scale)) / 1.25 "Space Mono", "SF Mono", Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.banner[hidden], .banner [hidden] { display: none; }   /* the class rules' display would beat the hidden attribute */
+.banner[data-state="idle"], .banner[data-state="sleeping"] { --st: #a99fbd; }
+.banner[data-state="done"] { --st: #7bff62; }
+.banner[data-state="waiting"] { --st: #fde400; }
+.banner[data-state="error"] { --st: #ff4052; }
+
+.banner-top { display: flex; align-items: center; gap: calc(4px * var(--scale)); min-width: 0; }
+.banner-top i {
+  flex: none;
+  padding: 0 calc(2px * var(--scale));
+  border: 1px solid var(--st);
+  color: var(--st);
+  font-style: normal;
+  font-size: calc(8px * var(--scale));
+  line-height: 1.3;
+}
+.banner-top i:empty { display: none; }
+.banner-top b { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+
+.banner-cells { display: flex; gap: calc(2px * var(--scale)); min-width: 0; }
+.cell {
+  --c: var(--st);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: calc(2px * var(--scale)) calc(4px * var(--scale));
+  background: #0e0b17;
+  background: color-mix(in srgb, var(--c) 13%, #0e0b17);
+  border-top: 2px solid var(--c);
+}
+.cell-state { flex: 1 1 0; }
+.cell-ctx { --c: #f07a28; }
+.cell-tps { --c: #fde400; }
+.cell em {
+  font-style: normal;
+  font-size: calc(6.5px * var(--scale));
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+  color: var(--c);
+  opacity: 0.75;
+}
+.cell span { color: var(--c); font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+/* Wants you, or failed: the STATE cell is a solid block of its colour */
+.banner[data-state="waiting"] .cell-state, .banner[data-state="error"] .cell-state { background: var(--st); }
+.banner[data-state="waiting"] .cell-state em, .banner[data-state="waiting"] .cell-state span,
+.banner[data-state="error"] .cell-state em, .banner[data-state="error"] .cell-state span { color: #151121; opacity: 1; }
+.banner[data-state="toast"] .banner-top b { color: #00eefc; font-weight: 400; }
+.card.clickable { cursor: pointer; }
+
+/* The approval bar: a CLI asks to run something and the app can answer for it (approvals.py).
+   Under the hover banner, there whether or not the mouse is over the pet: what is asked (the
+   tool's badge, the tool and its command or file), then 允许 / 拒绝 as two pixel buttons. With 鼠标穿透
+   on the window takes no clicks: the buttons give way to a line saying where to answer. */
+.ask {
+  display: flex;
+  flex-direction: column;
+  gap: calc(3px * var(--scale));
+  padding: calc(4px * var(--scale)) calc(5px * var(--scale)) calc(6px * var(--scale));
+  background: rgba(21, 17, 33, 0.96);
+  border-top: 2px solid #fde400;
+  color: #f3eefc;
+  font: calc(10px * var(--scale)) / 1.25 "Space Mono", "SF Mono", Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.ask[hidden] { display: none; }
+.ask-top { display: flex; align-items: center; gap: calc(4px * var(--scale)); min-width: 0; }
+.ask-top i {
+  flex: none;
+  padding: 0 calc(2px * var(--scale));
+  background: #fde400;
+  color: #151121;
+  font-style: normal;
+  font-weight: 700;
+  font-size: calc(8px * var(--scale));
+  line-height: 1.4;
+}
+.ask-top i:empty { display: none; }
+.ask-top b { flex: 1 1 0; min-width: 0; font-weight: 700; color: #fde400; overflow: hidden; text-overflow: ellipsis; }
+.ask-top u { flex: none; text-decoration: none; color: #a99fbd; font-size: calc(8px * var(--scale)); }
+.ask-top u:empty { display: none; }
+
+.ask-btns { display: flex; gap: calc(5px * var(--scale)); }
+.ask-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  padding: calc(4px * var(--scale)) 0 calc(3px * var(--scale));
+  border: 2px solid var(--c);
+  border-radius: 0;
+  background: var(--c);
+  color: #151121;
+  font: 700 calc(10px * var(--scale)) / 1 "Space Mono", "SF Mono", Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace;
+  box-shadow: 0 calc(2px * var(--scale)) 0 rgba(0, 0, 0, 0.65);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.ask-allow { --c: #7bff62; }
+.ask-deny { --c: #ff4052; background: #2a0d14; color: #ff4052; }
+/* Under the mouse (.hot, set from clawd.hover: macOS sends the pet no mouse moves), or pressed */
+.ask-btn:hover, .ask-btn.hot { filter: brightness(1.18); }
+.ask-deny:hover, .ask-deny.hot { background: #ff4052; color: #151121; filter: none; }
+.ask-btn:active, .ask-btn.down { transform: translateY(calc(2px * var(--scale))); box-shadow: none; }
+
+.ask-hint { display: none; color: #a99fbd; font-size: calc(8px * var(--scale)); }
+.ask[data-buttons="off"] { cursor: default; }
+.ask[data-buttons="off"] .ask-btns { display: none; }
+.ask[data-buttons="off"] .ask-hint { display: block; }

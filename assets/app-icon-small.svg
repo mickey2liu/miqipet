@@ -1,0 +1,52 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- MiqiPet macOS app icon, small-size variant for the 16 px and 32 px .icns slots (icon_16x16,
+       icon_16x16@2x, icon_32x32), where the sticker mark in app-icon.svg turns to mush. Same squircle
+       and navy tile as app-icon.svg (ids prefixed mqs-), but a flat simplified head instead of the
+       sticker: coral head, two ears, antenna with a cyan LED, dark visor with two cyan eyes. No sticker
+       border, no outline, no gradients on the head, no coral glow (it would soften the head's edge).
+       Unlike menubar.svg the LED sits above the ear tips: this follows the board's own 32 px specimen,
+       and on the coloured tile the three-prong silhouette does not read as a crown.
+       Render: rsvg-convert -w 16 app-icon-small.svg -o icon_16x16.png -->
+  <defs>
+    <!-- Squircle: Figma-style corner smoothing 0.6 on a 229 px (22.37 %) radius, continuous curvature -->
+    <path id="mqs-squircle" d="M 657.6 0 c 128.25 0 192.38 0 241.36 24.96 a 229 229 0 0 1 100.08 100.08 c 24.96 48.99 24.96 113.11 24.96 241.36 L 1024 657.6 c 0 128.25 0 192.38 -24.96 241.36 a 229 229 0 0 1 -100.08 100.08 c -48.99 24.96 -113.11 24.96 -241.36 24.96 L 366.4 1024 c -128.25 0 -192.38 0 -241.36 -24.96 a 229 229 0 0 1 -100.08 -100.08 c -24.96 -48.99 -24.96 -113.11 -24.96 -241.36 L 0 366.4 c 0 -128.25 0 -192.38 24.96 -241.36 a 229 229 0 0 1 100.08 -100.08 c 48.99 -24.96 113.11 -24.96 241.36 -24.96 Z"/>
+    <clipPath id="mqs-clip"><use href="#mqs-squircle"/></clipPath>
+    <linearGradient id="mqs-tile" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="mqs-sheen" x1="0" y1="0" x2="0" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Tile -->
+  <use href="#mqs-squircle" fill="url(#mqs-tile)"/>
+  <g clip-path="url(#mqs-clip)">
+    <rect x="0" y="0" width="1024" height="512" fill="url(#mqs-sheen)"/>
+    <!-- Inner border: 3 px stroke clipped to the squircle = 1.5 px lighter rim -->
+    <use href="#mqs-squircle" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="3"/>
+  </g>
+
+  <!-- Head, drawn on a 16-unit grid (1 unit = 64 px = one pixel of the 16 px render, half a pixel at 32 px)
+       so edges land on whole pixels at both sizes. Proportions follow menubar.svg: ears upright with
+       their bases inset from the head's sides, LED smaller than the ears; the ears are shorter and tilt
+       outward and the LED peeks just above them, like the board's 32 px specimen.
+       The glyph spans y 1.75..14 = 12.25 units, ~77 % of the tile. -->
+  <g transform="scale(64)">
+    <!-- Ears (their bases are covered by the head) -->
+    <path fill="#FF5E62" d="M3.2 8 L2.6 2.6 L6.6 6.6 Z"/>
+    <path fill="#FF5E62" d="M12.8 8 L13.4 2.6 L9.4 6.6 Z"/>
+    <!-- Antenna stem and LED -->
+    <rect fill="#1E1B4B" x="7.5" y="3.5" width="1" height="3"/>
+    <circle fill="#00F0FF" cx="8" cy="3" r="1.25"/>
+    <!-- Head -->
+    <rect fill="#FF5E62" x="3" y="6" width="10" height="8" rx="3"/>
+    <!-- Visor -->
+    <rect fill="#0F172A" x="5" y="8" width="6" height="4" rx="1"/>
+    <!-- Eyes -->
+    <rect fill="#00F0FF" x="5.75" y="9.25" width="1.5" height="1.5" rx="0.5"/>
+    <rect fill="#00F0FF" x="8.75" y="9.25" width="1.5" height="1.5" rx="0.5"/>
+  </g>
+</svg>

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>MiqiPet 副屏看板</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="deck.css">
+  <script type="module" src="deck.js"></script>
+</head>
+<body>
+<div class="deck" id="deck" data-layout="wide">
+
+  <!-- 顶部指挥栏 -->
+  <header class="hud" id="hud">
+    <div class="hud__brand">
+      <img class="hud__logo" src="lockup-dark.svg" alt="MiqiPet" width="112" height="28">
+      <span class="hud__status" id="hud-status"><i class="led led--on" id="hud-led"></i><b id="hud-link-text">在线</b></span>
+      <span class="hud__pill hud__pill--preview" id="hud-preview" hidden>主屏预览</span>
+    </div>
+
+    <div class="hud__kpis" id="hud-kpis" aria-label="会话概览">
+      <div class="kpi kpi--total"><em>会话</em><b id="kpi-total">0</b></div>
+      <div class="kpi kpi--busy"><em>运行中</em><b id="kpi-busy">0</b></div>
+      <div class="kpi kpi--wait" id="kpi-wait-box"><em>待批准</em><b id="kpi-wait">0</b></div>
+      <div class="kpi kpi--err" id="kpi-err-box"><em>出错</em><b id="kpi-err">0</b></div>
+      <div class="kpi kpi--agents" id="kpi-agents-box"><em>子代理</em><b id="kpi-agents">0</b></div>
+    </div>
+
+    <div class="hud__right">
+      <div class="hud__tools" id="hud-tools">
+        <button class="hud-btn" id="btn-demo-stop" type="button" hidden>退出演示</button>
+        <button class="hud-btn" id="btn-view" type="button" title="切换多会话网格与聚焦视图" hidden>聚焦</button>
+        <button class="hud-btn" id="btn-screen" type="button" title="切换到下一块显示器" hidden>切屏</button>
+        <button class="hud-btn" id="btn-level" type="button" title="切换窗口层级">普通</button>
+        <button class="hud-btn" id="btn-settings" type="button" title="打开设置">设置</button>
+        <button class="hud-btn hud-btn--close" id="btn-hide" type="button" title="隐藏" aria-label="隐藏">×</button>
+      </div>
+      <time class="hud__clock" id="hud-clock">00:00:00</time>
+    </div>
+  </header>
+
+  <!-- 紧凑屏幕下的顶置警示带 -->
+  <div class="alert-strip" id="alert-strip" hidden>
+    <div class="alert-strip__hazard" aria-hidden="true"></div>
+    <div class="alert-strip__body">
+      <span class="alert-strip__tag" id="alert-strip-tag">待批准</span>
+      <strong class="alert-strip__name" id="alert-strip-name"></strong>
+      <span class="alert-strip__meta" id="alert-strip-meta"></span>
+      <span class="alert-strip__ask" id="alert-strip-ask"></span>
+      <button class="alert-strip__go" id="alert-strip-go" type="button">▶ 去看看</button>
+    </div>
+  </div>
+
+  <!-- 主三栏舞台 -->
+  <main class="stage" id="stage">
+
+    <!-- 左栏：实时宠物画面 + 总览 + 活跃脉搏 -->
+    <aside class="arcade-pane" id="arcade-pane">
+      <section class="cabinet" id="cabinet">
+        <div class="cabinet__bar">
+          <span class="cabinet__bar-l"><i class="led led--live"></i>实时画面</span>
+          <span class="cabinet__style" id="cabinet-style">经典</span>
+        </div>
+        <div class="cabinet__frame" id="cabinet-frame">
+          <canvas id="deck-canvas" width="240" height="240" aria-label="MiqiPet 实时画面"></canvas>
+          <div class="cabinet__hover" id="cabinet-hover" hidden></div>
+        </div>
+      </section>
+
+      <section class="telemetry" id="telemetry">
+        <div class="telemetry__bar">
+          <span>■ 总览</span>
+          <span class="telemetry__tag" id="telemetry-tag">空闲</span>
+        </div>
+        <div class="telemetry__cells">
+          <div class="tele-cell tele-cell--ctx"><em>总上下文</em><b id="tele-ctx">—</b></div>
+          <div class="tele-cell tele-cell--tps"><em>峰值速度</em><b id="tele-tps">—</b></div>
+          <div class="tele-cell tele-cell--calls"><em>工具调用</em><b id="tele-calls">0</b></div>
+          <div class="tele-cell tele-cell--done"><em>已完成</em><b id="tele-done">0</b></div>
+        </div>
+      </section>
+
+      <section class="pulse-panel" id="pulse-panel">
+        <div class="pulse-panel__bar">
+          <span>■ 活跃脉搏</span>
+          <span class="pulse-panel__span">近 12 分钟</span>
+        </div>
+        <div class="pulse-bars" id="pulse-bars" aria-label="近 12 分钟活跃频率"></div>
+        <div class="pulse-tools" id="pulse-tools" hidden></div>
+      </section>
+    </aside>
+
+    <!-- 中栏：会话卡片墙 / 单会话聚焦视图 -->
+    <section class="center-pane" id="center-pane">
+      <div class="matrix" id="matrix" data-count="0" data-density="grid"></div>
+      <div class="focus-wrap" id="focus-wrap" hidden>
+        <div class="focus-stage" id="focus-stage"></div>
+        <div class="fleet-dock" id="fleet-dock" hidden></div>
+      </div>
+
+      <div class="standby" id="standby" hidden>
+        <div class="standby__panel">
+          <div class="standby__body">
+            <h1 class="standby__title">当前没有运行中的会话</h1>
+            <div class="standby__actions">
+              <button class="deck-btn deck-btn--primary" id="btn-demo" type="button">▶ 演示模式</button>
+              <button class="deck-btn deck-btn--ghost" id="btn-standby-settings" type="button">副屏设置</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右栏：实时动态事件流 -->
+    <aside class="feed-pane" id="feed-pane">
+      <div class="feed__bar">
+        <span class="feed__bar-l">■ 实时动态</span>
+        <span class="feed__live" id="feed-live"><i class="led led--live"></i>实时</span>
+      </div>
+      <div class="feed-urgent" id="feed-urgent" hidden></div>
+      <div class="feed-list" id="feed-list" role="log" aria-live="polite">
+        <p class="feed-empty" id="feed-empty">暂无动态</p>
+      </div>
+    </aside>
+  </main>
+
+  <!-- 紧凑屏底部单行动态条 -->
+  <footer class="ticker" id="ticker" hidden>
+    <span class="ticker__badge"><i class="led led--live"></i>动态</span>
+    <div class="ticker__text" id="ticker-text">暂无动态</div>
+  </footer>
+
+  <div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
+</div>
+</body>
+</html>

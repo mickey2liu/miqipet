@@ -1,0 +1,22 @@
+{
+  "name": "miqipet-dsh",
+  "version": "0.5.3",
+  "description": "MiqiPet: shows each coding session as a desk pet, on the desktop and on the ESP32 desk screen (DeepSeek Harness)",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "main": "index.js",
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "scripts"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "prepack": "mkdir -p scripts && cp ../../scripts/hook.py ../../scripts/daemon.py scripts/",
+    "pack:tarball": "node pack.mjs"
+  }
+}

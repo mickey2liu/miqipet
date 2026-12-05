@@ -1,0 +1,15 @@
+{
+  "name": "miqipet",
+  "interface": {
+    "displayName": "MiqiPet"
+  },
+  "plugins": [
+    {
+      "name": "miqipet",
+      "source": {
+        "source": "local",
+        "path": "./plugin"
+      }
+    }
+  ]
+}

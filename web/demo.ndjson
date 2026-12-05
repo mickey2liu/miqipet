@@ -1,0 +1,22 @@
+{"loop_ms":32000,"note":"desktop demo: four agents through a short working day, looped"}
+{"t":200,"send":{"state":"working","session":"s0","name": "miqipet","title":"固件主题","src":"CC","event":"PreToolUse","tool":"Edit"}}
+{"t":200,"send":{"state":"thinking","session":"s1","name":"codex","title":"重构守护进程","src":"CX","event":"UserPromptSubmit"}}
+{"t":200,"send":{"state":"thinking","session":"s2","name":"deepseek","title":"接口联调","src":"DS","event":"UserPromptSubmit"}}
+{"t":200,"send":{"state":"idle","session":"s3","name":"workbuddy","title":"周报","src":"WB","event":"SessionStart"}}
+{"t":3000,"send":{"state":"working","session":"s1","name":"codex","title":"重构守护进程","src":"CX","event":"PreToolUse","tool":"Bash"}}
+{"t":3000,"send":{"state":"working","session":"s2","name":"deepseek","title":"接口联调","src":"DS","event":"PreToolUse","tool":"Bash"}}
+{"t":4000,"send":{"state":"working","session":"s0","name": "miqipet","title":"固件主题","src":"CC","event":"SubagentStart","agent":"a1b2c3"}}
+{"t":6000,"send":{"state":"thinking","session":"s3","name":"workbuddy","title":"周报","src":"WB","event":"UserPromptSubmit"}}
+{"t":8000,"send":{"state":"waiting","session":"s2","name":"deepseek","title":"接口联调","src":"DS","event":"PermissionRequest","tool":"Bash"}}
+{"t":9000,"send":{"state":"working","session":"s3","name":"workbuddy","title":"周报","src":"WB","event":"PreToolUse","tool":"Read"}}
+{"t":12500,"send":{"state":"working","session":"s2","name":"deepseek","title":"接口联调","src":"DS","event":"PostToolUse","tool":"Bash"}}
+{"t":13000,"send":{"state":"working","session":"s0","name": "miqipet","title":"固件主题","src":"CC","event":"SubagentStop","agent":"a1b2c3","gone":true}}
+{"t":14000,"send":{"state":"done","session":"s1","name":"codex","title":"重构守护进程","src":"CX","event":"Stop"}}
+{"t":18000,"send":{"state":"done","session":"s0","name": "miqipet","title":"固件主题","src":"CC","event":"Stop"}}
+{"t":19000,"send":{"state":"done","session":"s2","name":"deepseek","title":"接口联调","src":"DS","event":"Stop"}}
+{"t":20000,"send":{"state":"thinking","session":"s1","name":"codex","title":"重构守护进程","src":"CX","event":"UserPromptSubmit"}}
+{"t":22000,"send":{"state":"error","session":"s3","name":"workbuddy","title":"周报","src":"WB","event":"StopFailure"}}
+{"t":23000,"send":{"state":"working","session":"s1","name":"codex","title":"重构守护进程","src":"CX","event":"PreToolUse","tool":"Edit"}}
+{"t":26000,"send":{"state":"thinking","session":"s3","name":"workbuddy","title":"周报","src":"WB","event":"UserPromptSubmit"}}
+{"t":28000,"send":{"state":"done","session":"s1","name":"codex","title":"重构守护进程","src":"CX","event":"Stop"}}
+{"t":29000,"send":{"state":"working","session":"s3","name":"workbuddy","title":"周报","src":"WB","event":"PreToolUse","tool":"Bash"}}

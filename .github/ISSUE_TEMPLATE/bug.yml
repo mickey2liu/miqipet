@@ -1,0 +1,49 @@
+name: 问题反馈
+description: MiqiPet 没按预期工作
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: 安全漏洞请不要在这里提，报告方式见仓库的 SECURITY.md。
+  - type: input
+    id: version
+    attributes:
+      label: MiqiPet 版本
+      description: 设置窗口「设置」页里的版本号
+      placeholder: "0.1.21"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: 系统
+      description: 系统和版本，Mac 请写明芯片
+      placeholder: macOS 15.1（M2） / Windows 11 / Ubuntu 24.04
+    validations:
+      required: true
+  - type: input
+    id: tools
+    attributes:
+      label: 用的工具
+      description: 出问题时接入的是哪些工具
+      placeholder: Claude Code、Codex
+  - type: textarea
+    id: steps
+    attributes:
+      label: 做了什么
+      description: 一步一步写，别人照着能重现最好
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 看到了什么，本来应该是什么
+      description: 有截图请贴上
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: 日志
+      description: 配置目录（默认 ~/.miqipet/）里的 desktop.log 末尾几十行。日志里可能有项目路径和会话标题，贴之前请先看一遍。
+      render: text

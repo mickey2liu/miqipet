@@ -1,0 +1,18 @@
+{
+  "name": "miqipet",
+  "description": "Local marketplace for the MiqiPet plugin.",
+  "owner": {
+    "name": "MiqiPet"
+  },
+  "plugins": [
+    {
+      "name": "miqipet",
+      "description": "MiqiPet: shows each coding session as a desk pet, on the desktop and on the ESP32 desk screen (Claude Code).",
+      "version": "0.5.9",
+      "author": {
+        "name": "MiqiPet"
+      },
+      "source": "./plugin"
+    }
+  ]
+}

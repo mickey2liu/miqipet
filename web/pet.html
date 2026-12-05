@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>MiqiPet</title>
+  <link rel="stylesheet" href="pet.css">
+  <script type="module" src="pet.js"></script>
+</head>
+<body>
+  <div class="card" id="card">
+    <canvas id="screen" width="240" height="240" aria-label="MiqiPet 屏幕"></canvas>
+    <div class="dock">
+      <div class="banner" id="banner" hidden>
+        <div class="banner-top"><i id="banner-src"></i><b id="banner-name"></b></div>
+        <div class="banner-cells" id="banner-cells">
+          <div class="cell cell-state"><em>STATE</em><span id="banner-state"></span></div>
+          <div class="cell cell-ctx" id="cell-ctx"><em>CONTEXT</em><span id="banner-ctx"></span></div>
+          <div class="cell cell-tps" id="cell-tps"><em>SPEED</em><span id="banner-tps"></span></div>
+        </div>
+      </div>
+      <div class="ask" id="ask" hidden>
+        <div class="ask-top"><i id="ask-src"></i><b id="ask-what"></b><u id="ask-more"></u></div>
+        <div class="ask-btns">
+          <button class="ask-btn ask-allow" type="button" data-choice="allow">✓ 允许</button>
+          <button class="ask-btn ask-deny" type="button" data-choice="deny">✗ 拒绝</button>
+        </div>
+        <div class="ask-hint">在菜单栏里批准</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

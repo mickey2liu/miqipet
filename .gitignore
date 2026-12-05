@@ -1,0 +1,33 @@
+# Claude Code's local state
+.claude/
+.ruff_cache/
+
+# Python / uv
+__pycache__/
+*.pyc
+.venv/
+
+# macOS
+.DS_Store
+
+# Editor
+.vscode/
+.idea/
+*.swp
+
+# Logs and temp
+*.log
+*.tmp
+
+# Style packages (tools/package.py)
+/dist/
+
+# Packaging: the plugin snapshot from tools/bundle_repo.py and the PyInstaller output
+/build/
+
+# Firmware: arduino-cli build output (firmware/miqipet/build/) and images
+/firmware/miqipet/build/
+*.elf
+*.bin
+*.map
+*.hex
