@@ -214,6 +214,8 @@
     </div>
     <p class="note" id="update-hint"></p>
     <label class="setting about__setting"><span>自动检查更新<small>启动后和每 6 小时查询一次有没有新版本，有的话在菜单里提示，不会自动下载。查询时只发送 MiqiPet 的版本号、系统类型和处理器架构。关闭后只在点「检查更新」时查询</small></span><input type="checkbox" class="switch" data-pref="update_auto"></label>
+    <div class="setting about__setting"><span>语言 / Language</span>
+      <div class="segmented" id="lang"><button data-v="auto">跟随系统</button><button data-v="zh">中文</button><button data-v="en">English</button></div></div>
     <div class="about__row about__legal">
       <span class="note">开源软件，以 GPL-3.0 许可发布。第三方组件的许可见源码仓库的 THIRD-PARTY-NOTICES</span>
       <div class="spacer"></div>
@@ -354,5 +356,7 @@
   </article>
 </template>
 
+<script src="locales/en.js"></script>
+<script src="i18n.js"></script>
 </body>
 </html>

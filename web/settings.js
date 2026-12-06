@@ -46,7 +46,7 @@ function mockApi() {
     return { ...mockDeck };
   };
   const state = { themes, buddy: params.get('buddy') !== 'off',
-    pet: { show: true, level: 'top', click_through: false, fullscreen: false, gaze: true, scale: 1, theme: 1, flash: true, notify: true, sound: false, snap_more: false, precise_jump: false, update_auto: true,
+    pet: { show: true, level: 'top', click_through: false, fullscreen: false, gaze: true, scale: 1, theme: 1, flash: true, notify: true, sound: false, snap_more: false, precise_jump: false, update_auto: true, lang: 'auto',
       deck_show: false, deck_auto: false, deck_screen: 'secondary', deck_level: 'normal', deck_immersive: false, deck_flash: true, onboarded: !params.has('onboard') },
     deck: mockDeck, login: false,
     daemon: true, sessions: 3, waiting: 1, version: '0.1.0', update: null, platform: params.get('platform') || 'darwin',
@@ -55,7 +55,7 @@ function mockApi() {
   const upd = { state: 'idle', current: '0.1.0', version: null, notes: '', url: '', pct: 0, error: null,
     checked_at: null, auto: true, can_install: true, has_zip: true };
   const newer = { version: '0.2.0', url: 'https://example.com/MiqiPet-0.2.0-mac-arm64.dmg',
-    notes: '- 宠物可以跟着鼠标转头了\n- 修了多屏下吸附位置不对的问题\n- 新增几个样式' };
+    notes: tr('- 宠物可以跟着鼠标转头了\n- 修了多屏下吸附位置不对的问题\n- 新增几个样式') };
   const offer = () => Object.assign(upd, { state: 'available', ...newer, pct: 0, error: null, checked_at: Date.now() / 1000 });
   if (params.get('update') !== 'none' && params.get('update') !== 'error') offer();
   state.update = upd;
@@ -65,14 +65,14 @@ function mockApi() {
     state: async () => {
       if (!themes.length) {
         const m = await fetch('previews/manifest.json').then(r => r.json());
-        themes.push(...m.themes.map(t => ({ id: t.id, key: t.key, name: t.name, tagline: t.tagline || '', squad: t.scenes.squad })));
+        themes.push(...m.themes.map(t => ({ id: t.id, key: t.key, name: tr(t.name), tagline: tr(t.tagline || ''), squad: t.scenes.squad })));
       }
       return ok(state);
     },
     update_status: () => ok({ ...upd }),
     update_check: () => {
       Object.assign(upd, { state: 'checking', error: null });
-      later(900, () => params.get('update') === 'error' ? Object.assign(upd, { state: 'error', error: '检查更新失败：连不上服务器' })
+      later(900, () => params.get('update') === 'error' ? Object.assign(upd, { state: 'error', error: tr('检查更新失败：连不上服务器') })
         : params.get('update') === 'none' ? Object.assign(upd, { state: 'idle', checked_at: Date.now() / 1000 }) : offer());
       return ok({ ...upd });
     },
@@ -80,7 +80,7 @@ function mockApi() {
       Object.assign(upd, { state: 'downloading', pct: 0, error: null });
       for (let i = 1; i <= 10; i++) later(i * 300, () => (upd.pct = i * 10));
       later(3300, () => (upd.state = 'ready'));
-      later(4300, () => Object.assign(upd, { state: 'error', error: '这是假数据，不会真的重启' }));
+      later(4300, () => Object.assign(upd, { state: 'error', error: tr('这是假数据，不会真的重启') }));
       return ok({ ...upd });
     },
     open_update_page: () => ok({ ok: true }),
@@ -93,22 +93,22 @@ function mockApi() {
     set_login: on => { state.login = on; return ok({ ok: true, enabled: on }); },
     move_pet_home: () => ok(), copy: () => ok(),
     agents: () => ok([
-      { id: 'claude_code', name: 'Claude Code', src: 'CC', tool: '/opt/homebrew/bin/claude', installed: true, hooked: { state: 'found' }, actions: ['update', 'remove'], steps: '重启 claude' },
-      { id: 'codex', name: 'Codex CLI', src: 'CX', tool: '~/.local/bin/codex', installed: true, hooked: { state: 'found' }, actions: ['update', 'remove'], steps: '需要在 codex 里运行 /hooks，信任 12 个事件', warn_steps: true },
-      { id: 'opencode', name: 'OpenCode', src: 'OC', tool: '~/.opencode/bin/opencode', installed: true, hooked: { state: 'found' }, actions: ['remove'], steps: '重启 opencode 后生效；需要 OpenCode 2.0 以上' },
-      { id: 'pi', name: 'pi', src: 'PI', tool: '/opt/homebrew/bin/pi', installed: true, hooked: { state: 'absent' }, actions: ['install'], steps: '重启 pi 后生效' },
-      { id: 'workbuddy', name: 'WorkBuddy', src: 'WB', tool: '/Applications/WorkBuddy.app', installed: true, hooked: { state: 'found' }, actions: ['update', 'remove'], steps: '装好或更新后重启 WorkBuddy' },
-      { id: 'deepseek', name: 'DeepSeek Harness', src: 'DS', tool: 'dsh', installed: true, hooked: { state: 'found', detail: '0.5.0（桌面版）' }, actions: ['update'], latest: '0.5.3', outdated: true, url: 'https://github.com/mickey2liu/miqipet/raw/main/hook/dist/miqipet-dsh-0.5.2.tgz', steps: '桌面版要在插件管理里粘贴地址安装；装完重启。装过旧版的，装好新的后在插件管理里把旧的移除' },
+      { id: 'claude_code', name: 'Claude Code', src: 'CC', tool: '/opt/homebrew/bin/claude', installed: true, hooked: { state: 'found' }, actions: ['update', 'remove'], steps: tr('重启 claude') },
+      { id: 'codex', name: 'Codex CLI', src: 'CX', tool: '~/.local/bin/codex', installed: true, hooked: { state: 'found' }, actions: ['update', 'remove'], steps: tr('需要在 codex 里运行 /hooks，信任 12 个事件'), warn_steps: true },
+      { id: 'opencode', name: 'OpenCode', src: 'OC', tool: '~/.opencode/bin/opencode', installed: true, hooked: { state: 'found' }, actions: ['remove'], steps: tr('重启 opencode 后生效；需要 OpenCode 2.0 以上') },
+      { id: 'pi', name: 'pi', src: 'PI', tool: '/opt/homebrew/bin/pi', installed: true, hooked: { state: 'absent' }, actions: ['install'], steps: tr('重启 pi 后生效') },
+      { id: 'workbuddy', name: 'WorkBuddy', src: 'WB', tool: '/Applications/WorkBuddy.app', installed: true, hooked: { state: 'found' }, actions: ['update', 'remove'], steps: tr('装好或更新后重启 WorkBuddy') },
+      { id: 'deepseek', name: 'DeepSeek Harness', src: 'DS', tool: 'dsh', installed: true, hooked: { state: 'found', detail: tr('0.5.0（桌面版）') }, actions: ['update'], latest: '0.5.3', outdated: true, url: 'https://github.com/mickey2liu/miqipet/raw/main/hook/dist/miqipet-dsh-0.5.2.tgz', steps: tr('桌面版要在插件管理里粘贴地址安装；装完重启。装过旧版的，装好新的后在插件管理里把旧的移除') },
       { id: 'cursor', name: 'Cursor', src: 'CU', tool: null, installed: false, hooked: { state: 'unknown' }, actions: [] },
-      { id: 'qoder', name: 'Qoder', src: 'QD', tool: '/Applications/Qoder.app', installed: true, hooked: { state: 'found' }, actions: ['update', 'remove'], steps: '新开对话后生效' },
-      { id: 'antigravity', name: 'Antigravity', src: 'AG', tool: '/Applications/Antigravity.app', installed: true, hooked: { state: 'found' }, actions: ['update', 'remove'], steps: '新开对话后生效' },
+      { id: 'qoder', name: 'Qoder', src: 'QD', tool: '/Applications/Qoder.app', installed: true, hooked: { state: 'found' }, actions: ['update', 'remove'], steps: tr('新开对话后生效') },
+      { id: 'antigravity', name: 'Antigravity', src: 'AG', tool: '/Applications/Antigravity.app', installed: true, hooked: { state: 'found' }, actions: ['update', 'remove'], steps: tr('新开对话后生效') },
     ]),
     agent_do: () => ok({ ok: true, output: '$ demo\nok', agent: null }),
     // ?board=none: nothing plugged in; ?board=old: a board whose firmware does not report itself
     device_status: async () => {
       if (!dev.themes.length) {
         const m = await fetch('board/manifest.json').then(r => r.json());
-        dev.themes = m.themes.map(t => ({ id: t.id, name: t.name, tagline: t.tagline, squad: `board/${t.scenes.squad.file}`, fps: t.scenes.squad.fps || 10,
+        dev.themes = m.themes.map(t => ({ id: t.id, name: tr(t.name), tagline: tr(t.tagline), squad: `board/${t.scenes.squad.file}`, fps: t.scenes.squad.fps || 10,
           on_board: dev.dev.themes.includes(t.id) }));
       }
       return board();
@@ -132,7 +132,7 @@ function mockApi() {
       if (f.pct >= 100) {
         if (f.stage === 'downloading') Object.assign(f, { stage: 'writing', pct: 0 });
         else if (f.stage === 'writing') Object.assign(f, { stage: 'restarting', pct: 100 });
-        else { Object.assign(f, { stage: 'done', message: '烧录完成' }); dev.dev.fw = 'b7c1e02'; clearInterval(t); }
+        else { Object.assign(f, { stage: 'done', message: tr('烧录完成') }); dev.dev.fw = 'b7c1e02'; clearInterval(t); }
       }
     }, 500);
   }
@@ -328,19 +328,19 @@ function showBoardStyle(s) {
   $('style-num').textContent = `ROM-${s.num}`;
   $('style-name').textContent = s.name;
   $('style-tagline').textContent = s.tagline || '';
-  $('style-meta').textContent = 'Buddy 固件自带';
+  $('style-meta').textContent = tr('Buddy 固件自带');
   $('style-current').hidden = !current;
   const warn = $('style-warn');
   warn.hidden = s.on_board !== false;
-  warn.textContent = '这块板子的固件还没有它';
+  warn.textContent = tr('这块板子的固件还没有它');
   const apply = $('apply-style'), install = $('install-style');
   apply.hidden = false;
   apply.disabled = current || s.on_board === false;
-  setText(apply, '用到 Buddy 上');
+  setText(apply, tr('用到 Buddy 上'));
   install.hidden = s.on_board !== false;
   install.disabled = false;
-  setText(install, '去升级固件');
-  still(s.thumb, s.fps ? 'Buddy 上的样式，播放的是录好的画面' : 'Buddy 上的样式，显示的是预览图', s.fps);
+  setText(install, tr('去升级固件'));
+  still(s.thumb, s.fps ? tr('Buddy 上的样式，播放的是录好的画面') : tr('Buddy 上的样式，显示的是预览图'), s.fps);
 }
 
 function showStyle(id) {
@@ -350,15 +350,15 @@ function showStyle(id) {
   $('style-num').textContent = `ROM-${s.num}`;
   $('style-name').textContent = s.name;
   $('style-tagline').textContent = s.tagline || '';
-  $('style-meta').textContent = '作者 MiqiPet';
+  $('style-meta').textContent = tr('作者 MiqiPet');
   $('style-current').hidden = !current;
   $('style-warn').hidden = true;
   const apply = $('apply-style');
   apply.hidden = false;
   apply.disabled = current;
-  setText(apply, '用这个样式');
+  setText(apply, tr('用这个样式'));
   $('install-style').hidden = true;
-  still(null, '固件真实画面，正在播放示例');
+  still(null, tr('固件真实画面，正在播放示例'));
   onScreen(preview, s, previewSlot);
 }
 
@@ -408,8 +408,8 @@ function renderTileTags() {
     const id = tile.dataset.id;
     const cur = id.startsWith('board:') ? boardCurrent() : currentId();
     let text = '', cls = '';
-    if (id === cur) text = '正在使用';
-    else if (id.startsWith('board:') && styleById(id)?.on_board === false) [text, cls] = ['要升级固件', 'warn'];
+    if (id === cur) text = tr('正在使用');
+    else if (id.startsWith('board:') && styleById(id)?.on_board === false) [text, cls] = [tr('要升级固件'), 'warn'];
     const tag = tile.querySelector('.tile__tag');
     tag.textContent = text;
     tag.className = `tile__tag ${cls}`;
@@ -436,8 +436,8 @@ function renderBoard() {
     for (const t of board?.themes || []) box.append(makeTile(styleById(`board:${t.id}`)));
   }
   const note = $('board-note');
-  if (board && !board.dev && board.link !== 'none') note.textContent = '这块板子的固件不会报告自己有哪些样式：到「Buddy」页升级一次固件就能看到';
-  else if (board?.themes.some(t => t.on_board === false)) note.textContent = '标着「要升级固件」的样式这块板子还没有，到「Buddy」页升级固件后就能用';
+  if (board && !board.dev && board.link !== 'none') note.textContent = tr('这块板子的固件不会报告自己有哪些样式：到「Buddy」页升级一次固件就能看到');
+  else if (board?.themes.some(t => t.on_board === false)) note.textContent = tr('标着「要升级固件」的样式这块板子还没有，到「Buddy」页升级固件后就能用');
   else note.textContent = '';
 }
 
@@ -458,7 +458,7 @@ $('apply-style').addEventListener('click', async () => {
   const s = styleById(selected);
   if (s?.kind === 'board') {
     const reply = await call('device_settings', { theme: s.themeId });
-    say($('style-result'), reply.ok ? `Buddy 换成了「${s.name}」` : reply.explain, reply.ok ? 'ok' : 'warn');
+    say($('style-result'), reply.ok ? tr('Buddy 换成了「{0}」', s.name) : reply.explain, reply.ok ? 'ok' : 'warn');
     board = await call('device_status');
     renderBoard();
     renderTileTags();
@@ -467,16 +467,16 @@ $('apply-style').addEventListener('click', async () => {
   }
   if (!s) return;
   const reply = await call('set_pet', 'theme', s.themeId);
-  if (reply && reply.ok === false) say($('style-result'), reply.explain || '换不了这个样式', 'bad');
-  else say($('style-result'), `桌面宠物换成了「${s.name}」`, 'ok');
+  if (reply && reply.ok === false) say($('style-result'), reply.explain || tr('换不了这个样式'), 'bad');
+  else say($('style-result'), tr('桌面宠物换成了「{0}」', s.name), 'ok');
   await refresh();
 });
 
 // ── 工具接入 ────────────────────────────────────────────────────
 
-const HOOKED = { found: ['已接入', 'chip--green'], absent: ['未接入', 'chip--grey'], unknown: ['未知', 'chip--grey'],
-  elsewhere: ['接的是别处的仓库', 'chip--yellow'] };
-const VERB = { install: '接入', update: '更新', remove: '移除' };
+const HOOKED = { found: [tr('已接入'), 'chip--green'], absent: [tr('未接入'), 'chip--grey'], unknown: [tr('未知'), 'chip--grey'],
+  elsewhere: [tr('接的是别处的仓库'), 'chip--yellow'] };
+const VERB = { install: tr('接入'), update: tr('更新'), remove: tr('移除') };
 
 async function loadAgents() {
   renderAgents(await call('agents'));
@@ -488,7 +488,7 @@ function renderAgents(list) {
   if (!list.length) {   // app.py found no hook/ folder (core.HOOK)
     const note = document.createElement('p');
     note.className = 'note';
-    note.textContent = '工具接入的组件没找到，请重新安装 MiqiPet。';
+    note.textContent = tr('工具接入的组件没找到，请重新安装 MiqiPet。');
     box.append(note);
   }
   for (const a of list) box.append(agentRow(a));
@@ -503,19 +503,19 @@ function agentRow(a) {
   const chip = row.querySelector('.agent__chip');
   if (a.installed) {
     const [label, cls] = HOOKED[a.hooked?.state] || HOOKED.unknown;
-    chip.textContent = a.id === 'deepseek' && a.hooked?.state === 'found' ? `已接入 ${a.hooked.detail}` : label;
+    chip.textContent = a.id === 'deepseek' && a.hooked?.state === 'found' ? tr('已接入 {0}', a.hooked.detail) : label;
     chip.classList.add(cls);
   } else {
-    chip.textContent = '没有检测到';
+    chip.textContent = tr('没有检测到');
     chip.classList.add('chip--grey');
   }
   if (a.outdated) {
     const nw = row.querySelector('.agent__new');
     nw.hidden = false;
-    nw.textContent = `有新版本 ${a.latest}`;
+    nw.textContent = tr('有新版本 {0}', a.latest);
   }
   const sub = row.querySelector('.agent__sub');   // where the tool lives is nothing the user asked for
-  sub.textContent = a.installed ? '' : `没有检测到 ${a.name}`;
+  sub.textContent = a.installed ? '' : tr('没有检测到 {0}', a.name);
   sub.hidden = !sub.textContent;
   const note = row.querySelector('.agent__note');
   note.textContent = [a.hooked?.note, a.installed ? a.steps : ''].filter(Boolean).join(' · ');
@@ -529,8 +529,8 @@ function agentRow(a) {
     span.title = a.url;
     const copy = document.createElement('button');
     copy.className = 'btn';
-    copy.textContent = '复制地址';
-    copy.addEventListener('click', async () => { await call('copy', a.url); copy.textContent = '已复制'; setTimeout(() => (copy.textContent = '复制地址'), 1500); });
+    copy.textContent = tr('复制地址');
+    copy.addEventListener('click', async () => { await call('copy', a.url); copy.textContent = tr('已复制'); setTimeout(() => (copy.textContent = tr('复制地址')), 1500); });
     box.append(span, copy);
     actions.append(box);
   }
@@ -541,18 +541,18 @@ function agentRow(a) {
 function actionButton(a, action, row) {
   const btn = document.createElement('button');
   btn.className = `btn ${action === 'install' || (action === 'update' && a.hooked?.state === 'elsewhere') ? 'btn--primary' : ''}`;
-  btn.textContent = action === 'update' && a.hooked?.state === 'elsewhere' ? '更新到本仓库' : VERB[action];
+  btn.textContent = action === 'update' && a.hooked?.state === 'elsewhere' ? tr('更新到本仓库') : VERB[action];
   let armed = null;
   btn.addEventListener('click', async () => {
     if (action === 'remove' && !armed) {   // a second click within 3 s, no dialog
       btn.classList.add('btn--danger');
-      btn.textContent = '确认移除？3 秒内再点一次';
+      btn.textContent = tr('确认移除？3 秒内再点一次');
       armed = setTimeout(() => { armed = null; btn.classList.remove('btn--danger'); btn.textContent = VERB.remove; }, 3000);
       return;
     }
     clearTimeout(armed);
     for (const b of row.querySelectorAll('button')) b.disabled = true;
-    btn.textContent = `正在${VERB[action]}…`;
+    btn.textContent = tr('正在{0}…', VERB[action]);
     const reply = await call('agent_do', a.id, action);
     const fresh = reply.agent ? agentRow(reply.agent) : row;
     const out = fresh.querySelector('.agent__output');
@@ -560,7 +560,7 @@ function actionButton(a, action, row) {
     out.hidden = reply.ok || !reply.output;   // failures stay open; a success only says so
     const res = document.createElement('p');
     res.className = `agent__result result ${reply.ok ? 'ok' : 'bad'}`;
-    res.textContent = reply.ok ? `${VERB[action]}完成${reply.agent?.steps ? '。' + reply.agent.steps : ''}` : `${VERB[action]}没成功，看下面的输出`;
+    res.textContent = reply.ok ? tr('{0}完成{1}', VERB[action], reply.agent?.steps ? tr('。') + reply.agent.steps : '') : tr('{0}没成功，看下面的输出', VERB[action]);
     fresh.querySelector('.agent__text').append(res);
     row.replaceWith(fresh);
   });
@@ -576,16 +576,17 @@ function renderPet() {
   for (const sw of document.querySelectorAll('[data-pref]')) sw.checked = Boolean(p[sw.dataset.pref]);
   for (const b of $('pet-scale').children) b.setAttribute('aria-pressed', String(Number(b.dataset.v) === p.scale));
   for (const b of $('pet-level').children) b.setAttribute('aria-pressed', String(b.dataset.v === p.level));
+  for (const b of $('lang').children) b.setAttribute('aria-pressed', String(b.dataset.v === (p.lang || 'auto')));
   const fullscreenRow = document.querySelector('[data-pref="fullscreen"]')?.closest('label');
   const tray = state.platform !== 'darwin';   // Windows and Linux: a tray icon, work areas without the taskbar / panels
   if (fullscreenRow) fullscreenRow.hidden = tray;   // a topmost window already shows over full-screen apps there
-  if (tray) $('snap-more-note').textContent = state.platform === 'win32' ? '拖到顶边附近也会贴上去（任务栏一直会让开）' : '拖到顶边附近也会贴上去（面板和程序坞一直会让开）';
+  if (tray) $('snap-more-note').textContent = state.platform === 'win32' ? tr('拖到顶边附近也会贴上去（任务栏一直会让开）') : tr('拖到顶边附近也会贴上去（面板和程序坞一直会让开）');
   $('login-item').checked = state.login;
   $('notify-denied').hidden = !(p.notify && state.notify_permission === 'denied');
   $('precise-jump-row').hidden = state.platform !== 'darwin';   // jump.py's window search is macOS's Accessibility API
   $('ax-denied').hidden = !(state.platform === 'darwin' && p.precise_jump && state.ax_trusted === false);
   const s = styleById(currentId()) || fallback();
-  $('pet-caption').textContent = `和桌面上的宠物一样：「${s.name}」，在「样式」页换`;
+  $('pet-caption').textContent = tr('和桌面上的宠物一样：「{0}」，在「样式」页换', s.name);
   onScreen(petPreview, s, petSlot);
 }
 
@@ -594,15 +595,15 @@ for (const sw of document.querySelectorAll('[data-pref]')) {
     await call('set_pet', sw.dataset.pref, sw.checked);
     await refresh();
     if (sw.dataset.pref === 'precise_jump') {   // turning it on: say plainly what it needs and what happens next
-      if (!sw.checked) say($('pet-result'), '已关闭精确跳到窗口：点会话仍会跳到终端，多个窗口时不再挑具体哪一个');
-      else if (state.ax_trusted) say($('pet-result'), '已打开精确跳到窗口：MiqiPet 已经有辅助功能权限，点会话会切到它所在的窗口', 'ok');
-      else say($('pet-result'), '已打开精确跳到窗口。macOS 会弹框请求「辅助功能」权限：点「打开系统设置」，把 MiqiPet 的开关打开后生效', 'warn');
+      if (!sw.checked) say($('pet-result'), tr('已关闭精确跳到窗口：点会话仍会跳到终端，多个窗口时不再挑具体哪一个'));
+      else if (state.ax_trusted) say($('pet-result'), tr('已打开精确跳到窗口：MiqiPet 已经有辅助功能权限，点会话会切到它所在的窗口'), 'ok');
+      else say($('pet-result'), tr('已打开精确跳到窗口。macOS 会弹框请求「辅助功能」权限：点「打开系统设置」，把 MiqiPet 的开关打开后生效'), 'warn');
     }
   });
 }
 $('open-ax-settings').addEventListener('click', async () => {
   const reply = await call('open_accessibility_settings');
-  if (!reply.ok) say($('pet-result'), reply.explain || '请在系统设置的「隐私与安全性 → 辅助功能」里打开 MiqiPet', 'bad');
+  if (!reply.ok) say($('pet-result'), reply.explain || tr('请在系统设置的「隐私与安全性 → 辅助功能」里打开 MiqiPet'), 'bad');
 });
 $('open-notify-settings').addEventListener('click', async () => {
   const reply = await call('open_notification_settings');
@@ -616,14 +617,22 @@ for (const b of $('pet-scale').children) {
 for (const b of $('pet-level').children) {
   b.addEventListener('click', async () => { await call('set_pet', 'level', b.dataset.v); await refresh(); });
 }
+// The app loads its pages again in the new language (i18n.reload); with sample data this page does it itself
+for (const b of $('lang').children) {
+  b.addEventListener('click', async () => {
+    await call('set_pet', 'lang', b.dataset.v);
+    if (MOCK) i18n.reload(b.dataset.v === 'auto' ? (navigator.language.startsWith('zh') ? 'zh' : 'en') : b.dataset.v);
+    await refresh();
+  });
+}
 $('login-item').addEventListener('change', async () => {
   const reply = await call('set_login', $('login-item').checked);
-  say($('pet-result'), reply.ok ? (reply.enabled ? '下次登录时会自动启动' : '已取消登录时启动') : reply.explain, reply.ok ? 'ok' : 'bad');
+  say($('pet-result'), reply.ok ? (reply.enabled ? tr('下次登录时会自动启动') : tr('已取消登录时启动')) : reply.explain, reply.ok ? 'ok' : 'bad');
   await refresh();
 });
 $('pet-home').addEventListener('click', async () => {
   await call('move_pet_home');
-  say($('pet-result'), '已移回右下角', 'ok');
+  say($('pet-result'), tr('已移回右下角'), 'ok');
 });
 
 // ── 统一街机风下拉框 ────────────────────────────────────────────
@@ -640,7 +649,7 @@ function initArcadeSelect(id, { onSelect, onBeforeOpen } = {}) {
   const btn = $(`${id}-btn`);
   const labelEl = $(`${id}-label`);
   const menu = $(`${id}-menu`);
-  const fmt = o => (o.meta ? `${o.name}（${o.meta}）` : o.name);
+  const fmt = o => (o.meta ? tr('{0}（{1}）', o.name, o.meta) : o.name);
   const ctrl = {
     open() {
       closeArcadeSelects(id);
@@ -720,7 +729,7 @@ document.addEventListener('keydown', (e) => {
 
 // ── 副屏看板 ────────────────────────────────────────────────────
 
-const ORIENT_LABEL = { landscape: '横屏', portrait: '竖屏', ultrawide: '超宽条屏' };
+const ORIENT_LABEL = { landscape: tr('横屏'), portrait: tr('竖屏'), ultrawide: tr('超宽条屏') };
 let deckMapSig = '';
 
 function renderDeck() {
@@ -731,49 +740,49 @@ function renderDeck() {
 
   // Status chip
   const chip = $('deck-status-chip');
-  let chipText = '未开启';
+  let chipText = tr('未开启');
   let chipCls = 'chip chip--grey';
-  if (d.preview) { chipText = '主屏预览中'; chipCls = 'chip chip--yellow'; }
-  else if (d.active) { chipText = `运行中 · ${d.target_name || '副屏'}`; chipCls = 'chip chip--green'; }
-  else if (d.reason === 'waiting_screen') { chipText = '等待副屏接入'; chipCls = 'chip chip--yellow'; }
-  else if (p.deck_auto) { chipText = '自动待命'; chipCls = 'chip'; }
+  if (d.preview) { chipText = tr('主屏预览中'); chipCls = 'chip chip--yellow'; }
+  else if (d.active) { chipText = tr('运行中 · {0}', d.target_name || tr('副屏')); chipCls = 'chip chip--green'; }
+  else if (d.reason === 'waiting_screen') { chipText = tr('等待副屏接入'); chipCls = 'chip chip--yellow'; }
+  else if (p.deck_auto) { chipText = tr('自动待命'); chipCls = 'chip'; }
   setText(chip, chipText);
   chip.className = chipCls;
 
   // Display count & concise banner
-  setText($('deck-count'), `${displays.length} 块显示器` + (d.has_secondary ? '' : '（未接副屏）'));
+  setText($('deck-count'), tr('{0} 块显示器', displays.length) + (d.has_secondary ? '' : tr('（未接副屏）')));
   const banner = $('deck-banner');
   if (d.preview) {
-    setText(banner, '正在主屏临时预览，按 Esc 可退出。');
+    setText(banner, tr('正在主屏临时预览，按 Esc 可退出。'));
     banner.dataset.tone = 'ok';
   } else if (d.active) {
-    setText(banner, `正在「${d.target_name || '副屏'}」上显示。`);
+    setText(banner, tr('正在「{0}」上显示。', d.target_name || tr('副屏')));
     banner.dataset.tone = 'ok';
   } else if (d.reason === 'waiting_screen') {
-    setText(banner, '已开启，等待目标副屏接入。');
+    setText(banner, tr('已开启，等待目标副屏接入。'));
     banner.dataset.tone = 'warn';
   } else if (p.deck_auto && !d.has_secondary) {
-    setText(banner, '接入副屏后将自动显示。');
+    setText(banner, tr('接入副屏后将自动显示。'));
     banner.dataset.tone = '';
   } else if (d.reason === 'auto_dismissed') {
-    setText(banner, '已手动隐藏，重新插拔副屏或打开开关后恢复。');
+    setText(banner, tr('已手动隐藏，重新插拔副屏或打开开关后恢复。'));
     banner.dataset.tone = '';
   } else {
-    setText(banner, d.has_secondary ? '点击上方显示器可切换目标屏幕。' : '当前未连接副屏，可点「主屏预览」查看效果。');
+    setText(banner, d.has_secondary ? tr('点击上方显示器可切换目标屏幕。') : tr('当前未连接副屏，可点「主屏预览」查看效果。'));
     banner.dataset.tone = '';
   }
 
   // Unified custom arcade dropdown for target screen
-  const opts = [{ value: 'secondary', name: '自动选择副屏', meta: d.has_secondary ? '' : '待连接' }];
+  const opts = [{ value: 'secondary', name: tr('自动选择副屏'), meta: d.has_secondary ? '' : tr('待连接') }];
   for (const m of displays) {
     const [,, w, h] = m.bounds;
-    const role = m.primary ? '主屏' : '副屏';
+    const role = m.primary ? tr('主屏') : tr('副屏');
     opts.push({ value: m.id, name: m.name, meta: `${role} · ${w}×${h} ${ORIENT_LABEL[m.orientation] || ''}`.trim() });
   }
   const curTarget = p.deck_screen || 'secondary';
   const effectiveVal = curTarget === 'primary' && displays[0] ? displays[0].id : curTarget;
   if (curTarget !== 'secondary' && curTarget !== 'primary' && !displays.some(m => m.id === curTarget)) {
-    opts.push({ value: curTarget, name: '已保存的副屏', meta: '未连接' });
+    opts.push({ value: curTarget, name: tr('已保存的副屏'), meta: tr('未连接') });
   }
   deckScreenSelect.sync(opts, effectiveVal);
 
@@ -782,9 +791,9 @@ function renderDeck() {
     b.setAttribute('aria-pressed', String(b.dataset.v === (p.deck_level || 'normal')));
   }
   if (state.platform !== 'darwin') {
-    setText($('deck-immersive-note'), '副屏置顶时覆盖任务栏与面板');
+    setText($('deck-immersive-note'), tr('副屏置顶时覆盖任务栏与面板'));
   }
-  const previewLabel = d.preview ? '■ 关闭预览' : '▶ 主屏预览';
+  const previewLabel = d.preview ? tr('■ 关闭预览') : tr('▶ 主屏预览');
   setText($('deck-preview-btn'), previewLabel);
   setText($('deck-preview-top'), previewLabel);
 
@@ -807,7 +816,7 @@ function renderDeckMap(displays, curTarget, deckState) {
   // When only primary exists, place a dashed secondary placeholder next to it so the map communicates the concept
   const ghost = displays.length === 1 ? {
     id: '__ghost__',
-    name: '等待副屏接入',
+    name: tr('等待副屏接入'),
     primary: false,
     ghost: true,
     orientation: 'landscape',
@@ -863,17 +872,17 @@ function renderDeckMap(displays, curTarget, deckState) {
     topRow.className = 'deck-mon__top';
     const role = document.createElement('span');
     role.className = 'deck-mon__role';
-    role.textContent = m.ghost ? '副屏' : m.primary ? '主屏' : `副屏 ${m.index + 1}`;
+    role.textContent = m.ghost ? tr('副屏') : m.primary ? tr('主屏') : tr('副屏 {0}', m.index + 1);
     topRow.append(role);
     if (m.ghost) {
       const badge = document.createElement('span');
       badge.className = 'deck-mon__badge deck-mon__badge--standby';
-      badge.textContent = '待接入';
+      badge.textContent = tr('待接入');
       topRow.append(badge);
     } else if (isActive || isSelected) {
       const badge = document.createElement('span');
       badge.className = 'deck-mon__badge';
-      badge.textContent = isActive ? (deckState.preview ? '预览中' : '显示中') : '目标';
+      badge.textContent = isActive ? (deckState.preview ? tr('预览中') : tr('显示中')) : tr('目标');
       topRow.append(badge);
     }
 
@@ -883,13 +892,13 @@ function renderDeckMap(displays, curTarget, deckState) {
 
     const size = document.createElement('div');
     size.className = 'deck-mon__size';
-    size.textContent = m.ghost ? '外接屏 · 随航 · 小副屏' : `${m.bounds[2]}×${m.bounds[3]} · ${ORIENT_LABEL[m.orientation] || ''}`;
+    size.textContent = m.ghost ? tr('外接屏 · 随航 · 小副屏') : `${m.bounds[2]}×${m.bounds[3]} · ${ORIENT_LABEL[m.orientation] || ''}`;
 
     el.append(topRow, name, size);
     if (!m.ghost) {
       el.addEventListener('click', async () => {
         await call('set_pet', 'deck_screen', m.id);
-        say($('deck-result'), `目标屏幕已设为「${m.name}」`, 'ok');
+        say($('deck-result'), tr('目标屏幕已设为「{0}」', m.name), 'ok');
         await refresh();
       });
     }
@@ -918,14 +927,14 @@ $('deck-rescan').addEventListener('click', async () => {
     state.deck = info;
     deckMapSig = '';
     renderDeck();
-    say($('deck-result'), `已检测到 ${info.displays.length} 块显示器`, 'ok');
+    say($('deck-result'), tr('已检测到 {0} 块显示器', info.displays.length), 'ok');
   }
 });
 async function toggleDeckPreview() {
   const want = !state?.deck?.preview;
   const reply = await call('deck_preview', want);
   if (reply?.deck && state) state.deck = reply.deck;
-  say($('deck-result'), want ? '已在主屏打开临时预览（按 Esc 随时退出）' : '已关闭主屏预览', 'ok');
+  say($('deck-result'), want ? tr('已在主屏打开临时预览（按 Esc 随时退出）') : tr('已关闭主屏预览'), 'ok');
   await refresh();
 }
 $('deck-preview-btn').addEventListener('click', toggleDeckPreview);
@@ -940,9 +949,9 @@ $('deck-open-styles').addEventListener('click', () => { location.hash = 'styles'
 let device = null;
 let devicePoll = null;
 let devicePollMs = 0;   // the running poll's period: 2000, or 1000 while flashing (setInterval's id is a number)
-const LINK = { usb: ['已连接 · USB', 'chip--green'], ble: ['已连接 · 蓝牙', 'chip--green'],
-  released: ['正在烧录', 'chip--yellow'], none: ['没有连接', 'chip--grey'] };
-const FLASH_STAGE = { writing: '写入中', restarting: '重启板子', done: '烧录完成', error: '烧录失败' };
+const LINK = { usb: [tr('已连接 · USB'), 'chip--green'], ble: [tr('已连接 · 蓝牙'), 'chip--green'],
+  released: [tr('正在烧录'), 'chip--yellow'], none: [tr('没有连接'), 'chip--grey'] };
+const FLASH_STAGE = { writing: tr('写入中'), restarting: tr('重启板子'), done: tr('烧录完成'), error: tr('烧录失败') };
 
 function devicePolling(on) {
   clearInterval(devicePoll);
@@ -962,14 +971,14 @@ function renderDevice() {
   if (!device) return;
   const d = device;
   $('dev-old').hidden = !d.daemon || d.supported;
-  const [text, cls] = d.daemon ? LINK[d.link] || LINK.none : ['后台没有运行', 'chip--grey'];
+  const [text, cls] = d.daemon ? LINK[d.link] || LINK.none : [tr('后台没有运行'), 'chip--grey'];
   setText($('dev-link'), text);
   $('dev-link').className = `chip ${cls}`;
-  setText($('dev-link-detail'), d.link === 'usb' ? d.port || '' : d.link === 'ble' ? '蓝牙不能烧录固件，要烧录请插 USB 线'
-    : d.link === 'released' ? '后台暂时放开了串口' : '插上 USB 线；或让板子在附近通电，会自动走蓝牙');
+  setText($('dev-link-detail'), d.link === 'usb' ? d.port || '' : d.link === 'ble' ? tr('蓝牙不能烧录固件，要烧录请插 USB 线')
+    : d.link === 'released' ? tr('后台暂时放开了串口') : tr('插上 USB 线；或让板子在附近通电，会自动走蓝牙'));
 
   const portOpts = [
-    { value: '', name: '自动', meta: '' },
+    { value: '', name: tr('自动'), meta: '' },
     ...d.ports.map(p => ({
       value: p.device,
       name: p.device,
@@ -977,7 +986,7 @@ function renderDevice() {
     })),
   ];
   if (d.serial_port && !d.ports.some(p => p.device === d.serial_port)) {
-    portOpts.push({ value: d.serial_port, name: d.serial_port, meta: '未连接' });
+    portOpts.push({ value: d.serial_port, name: d.serial_port, meta: tr('未连接') });
   }
   devPortSelect.sync(portOpts, d.serial_port || '');
 
@@ -986,16 +995,16 @@ function renderDevice() {
   const brightness = live.brightness ?? d.settings.brightness;
   for (const b of $('dev-rotation').children) b.setAttribute('aria-pressed', String(Number(b.dataset.v) === rotation));
   for (const b of $('dev-brightness').children) b.setAttribute('aria-pressed', String(Number(b.dataset.v) === brightness));
-  setText($('dev-brightness-text'), `现在 ${brightness}%${d.dev ? '' : '（上次发的）'}`);
+  setText($('dev-brightness-text'), tr('现在 {0}%{1}', brightness, d.dev ? '' : tr('（上次发的）')));
 
-  setText($('dev-fw'), d.dev ? d.dev.fw : d.link === 'usb' ? '旧固件' : '—');
-  setText($('dev-fw-detail'), d.dev ? `芯片 ${d.dev.chip}` : d.link === 'usb' ? '这版固件不会报版本，烧录一次就有了' : '连上 Buddy 后显示');
+  setText($('dev-fw'), d.dev ? d.dev.fw : d.link === 'usb' ? tr('旧固件') : '—');
+  setText($('dev-fw-detail'), d.dev ? tr('芯片 {0}', d.dev.chip) : d.link === 'usb' ? tr('这版固件不会报版本，烧录一次就有了') : tr('连上 Buddy 后显示'));
 
   const f = d.flash;
   const flashing = ['writing', 'restarting'].includes(f.stage);
   $('dev-progress-row').hidden = f.stage === 'idle';
   $('dev-progress').value = f.stage === 'done' ? 100 : f.pct;
-  setText($('dev-progress-text'), `${FLASH_STAGE[f.stage] || ''}${f.version ? ` · ${f.version}` : ''}${f.message && f.stage === 'error' ? `：${f.message}` : ''}`);
+  setText($('dev-progress-text'), `${FLASH_STAGE[f.stage] || ''}${f.version ? ` · ${f.version}` : ''}${f.message && f.stage === 'error' ? tr('：{0}', f.message) : ''}`);
   $('dev-flash-file').disabled = flashing || d.link === 'ble';
   if (devicePoll) devicePollEvery(flashing ? 1000 : 2000);
 }
@@ -1009,7 +1018,7 @@ function devicePollEvery(ms) {
 
 async function sendDevice(changes) {
   const r = await call('device_settings', changes);
-  say($('dev-result'), r.ok ? '已发给 Buddy，屏幕上会提示 3 秒' : r.explain, r.ok ? 'ok' : 'warn');
+  say($('dev-result'), r.ok ? tr('已发给 Buddy，屏幕上会提示 3 秒') : r.explain, r.ok ? 'ok' : 'warn');
   await loadDevice();
 }
 for (const b of $('dev-rotation').children) b.addEventListener('click', () => sendDevice({ rotation: Number(b.dataset.v) }));
@@ -1019,13 +1028,13 @@ const devPortSelect = initArcadeSelect('dev-port', {
   onSelect: async (o) => {
     if (device) device.serial_port = o.value || null;
     const r = await call('device_port', o.value || null);
-    say($('dev-result'), r.ok ? '已切换串口' : r.explain, r.ok ? 'ok' : 'warn');
+    say($('dev-result'), r.ok ? tr('已切换串口') : r.explain, r.ok ? 'ok' : 'warn');
     await loadDevice();
   },
 });
 $('dev-test').addEventListener('click', async () => {
   const r = await call('device_test');
-  say($('dev-result'), r.ok ? '测试小人出发了（桌面宠物上也会出现）' : r.explain, r.ok ? 'ok' : 'warn');
+  say($('dev-result'), r.ok ? tr('测试小人出发了（桌面宠物上也会出现）') : r.explain, r.ok ? 'ok' : 'warn');
 });
 $('dev-flash-file').addEventListener('click', async () => {
   const r = await call('device_flash_file');
@@ -1051,30 +1060,30 @@ function renderUpdate(u) {
   $('gear-dot').hidden = !offered;
   const chip = $('update-chip');
   chip.hidden = !offered;
-  chip.textContent = offered ? `有新版本 ${u.version}` : '';
+  chip.textContent = offered ? tr('有新版本 {0}', u.version) : '';
   $('update-check').disabled = busy;
-  $('update-check').textContent = u.state === 'checking' ? '正在检查…' : '检查更新';
+  $('update-check').textContent = u.state === 'checking' ? tr('正在检查…') : tr('检查更新');
   const install = $('update-install');
   install.hidden = !(offered && u.has_zip && !busy);
-  install.textContent = u.state === 'ready' ? '安装并重启' : u.state === 'error' ? '重试下载并安装' : '下载并安装';
+  install.textContent = u.state === 'ready' ? tr('安装并重启') : u.state === 'error' ? tr('重试下载并安装') : tr('下载并安装');
   install.disabled = !u.can_install && u.state === 'ready';
   $('update-page').hidden = !(offered && u.url && !u.has_zip);
   $('update-progress').hidden = u.state !== 'downloading';
   $('update-bar').style.width = `${u.pct || 0}%`;
   const text = {
-    idle: u.checked_at ? '已是最新版本' : '',
-    checking: '正在向服务器查询最新版本…',
-    available: u.has_zip ? `可以更新到 ${u.version}：点「下载并安装」，装好后 MiqiPet 会自动重新打开` : `可以更新到 ${u.version}，这个版本没有自动安装包，请到下载页手动安装`,
-    downloading: `正在下载 ${u.version}… ${u.pct}%`,
-    ready: u.error || `${u.version} 已下载并校验，点「安装并重启」完成更新`,
-    error: u.error || '更新失败',
+    idle: u.checked_at ? tr('已是最新版本') : '',
+    checking: tr('正在向服务器查询最新版本…'),
+    available: u.has_zip ? tr('可以更新到 {0}：点「下载并安装」，装好后 MiqiPet 会自动重新打开', u.version) : tr('可以更新到 {0}，这个版本没有自动安装包，请到下载页手动安装', u.version),
+    downloading: tr('正在下载 {0}… {1}%', u.version, u.pct),
+    ready: u.error || tr('{0} 已下载并校验，点「安装并重启」完成更新', u.version),
+    error: u.error || tr('更新失败'),
   }[u.state] || '';
   say($('update-result'), text, u.state === 'error' ? 'bad' : u.state === 'idle' && u.checked_at ? 'ok' : u.state === 'ready' && u.error ? 'warn' : '');
   const notes = $('update-notes');
   notes.hidden = !(offered && u.notes);
-  $('update-title').textContent = `${u.version} 更新说明`;
+  $('update-title').textContent = tr('{0} 更新说明', u.version);
   $('update-notes-text').textContent = u.notes || '';
-  $('update-hint').textContent = !u.can_install ? '源码运行的检出不会自动更新，这里只能检查和下载' : '';
+  $('update-hint').textContent = !u.can_install ? tr('源码运行的检出不会自动更新，这里只能检查和下载') : '';
   clearTimeout(updatePoll);
   updatePoll = null;
   if (busy) updatePoll = setTimeout(async () => renderUpdate(await call('update_status')), 700);   // ready/error only change on a click; refresh() (4 s) covers those
@@ -1085,7 +1094,7 @@ $('update-install').addEventListener('click', async () => renderUpdate(await cal
 $('update-page').addEventListener('click', () => call('open_update_page'));
 $('open-source').addEventListener('click', async () => {
   const reply = await call('open_source_page');
-  if (!reply.ok) say($('update-result'), reply.explain || '打不开浏览器', 'bad');
+  if (!reply.ok) say($('update-result'), reply.explain || tr('打不开浏览器'), 'bad');
 });
 
 // ── Start ───────────────────────────────────────────────────────

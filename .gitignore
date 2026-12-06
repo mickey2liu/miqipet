@@ -19,8 +19,8 @@ __pycache__/
 *.log
 *.tmp
 
-# Style packages (tools/package.py)
-/dist/
+# tools/build.py --site: the smaller module with the themes of THEME_TABLE_SITE
+/site/
 
 # Packaging: the plugin snapshot from tools/bundle_repo.py and the PyInstaller output
 /build/

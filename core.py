@@ -20,6 +20,7 @@ import socket
 import sys
 import tempfile
 from pathlib import Path
+from i18n import N_
 
 HERE = Path(__file__).resolve().parent
 FROZEN = bool(getattr(sys, "frozen", False)) and hasattr(sys, "_MEIPASS")
@@ -27,9 +28,13 @@ BASE = Path(sys._MEIPASS) if FROZEN else HERE   # noqa: SLF001
 # Where this program's source is published (GPL-3.0): the settings page links to it, and the packed
 # DeepSeek plugin is fetched from it (agents.py). A modified version published elsewhere changes this.
 SOURCE_URL = "https://github.com/mickey2liu/miqipet"
+
+# The line protocol this app reads (hook/protocol.json). The daemon says which one it speaks in its
+# control replies ("proto"); one from before versions says nothing, which counts as 0.
+PROTOCOL = 1
 PORTFILE = Path(tempfile.gettempdir()) / "miqipet.port"
 LOGFILE = Path(tempfile.gettempdir()) / "miqipet-daemon.log"
-HOOK_HINT = "MiqiPet 的工具接入组件缺失，请重新安装 MiqiPet"
+HOOK_HINT = N_("MiqiPet 的工具接入组件缺失，请重新安装 MiqiPet")
 
 
 def real_home() -> Path:

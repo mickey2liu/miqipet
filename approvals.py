@@ -20,6 +20,7 @@ import time
 from typing import TYPE_CHECKING
 
 from applog import log
+from i18n import tr
 
 if TYPE_CHECKING:
     from app import DesktopApp
@@ -88,8 +89,8 @@ class Approvals:
             sent = False   # the hook is gone: the terminal answered, or the CLI ended
         self._close(entry["conn"])
         log(f"approval {entry['id']} {choice}{'' if sent else ' (too late, the hook is gone)'}")
-        word = {"allow": "已允许", "always": "已始终允许", "deny": "已拒绝"}.get(choice, "已允许")
-        text = f"{word} {entry['tool']}" if sent else "终端里已经处理过了"
+        word = {"allow": tr("已允许"), "always": tr("已始终允许"), "deny": tr("已拒绝")}.get(choice, tr("已允许"))
+        text = f"{word} {entry['tool']}" if sent else tr("终端里已经处理过了")
         self.app.pet_toast(text)
         self.app.deck_toast(text)
         self.app.approvals_changed()

@@ -1,0 +1,65 @@
+{
+  "about": "The line protocol between the agent hooks, the daemon, the desktop app and the board's firmware. This file is the one definition; every implementation keeps its own constants and tools/check.py compares them with it. Implementations: hook/plugin/scripts/hook.py and hook/plugin/adapters/* (write lines), hook/plugin/scripts/daemon.py (forwards), firmware/miqipet/miqipet.ino (reads), alerts.py, web/pet.js and web/deck.js (read the copies the app gets).",
+  "version": 1,
+  "compatibility": [
+    "Readers ignore fields they do not know, and a line with an unknown state changes nothing. Adding an optional field or a source therefore does not change the version.",
+    "The version goes up when an older reader would misread a line: a field changes meaning or type, a state is removed or renamed, or the framing changes.",
+    "The daemon reports the version it speaks as \"proto\" in every control reply. A daemon from before versions has no such key: treat it as 0.",
+    "Hooks never read from the daemon, so lines carry no version; the board's firmware is identified by the \"fw\" of its self-report."
+  ],
+  "transport": {
+    "hook_to_daemon": "TCP 127.0.0.1, one or more lines, sent right after connecting (the daemon reads for 0.3 s); nothing comes back",
+    "daemon_to_board": "USB serial at 115200 baud, or Bluetooth LE; the desktop-only field \"x\" is removed first",
+    "daemon_to_subscriber": "the same TCP port: a connection whose first line is {\"sub\":\"viewer\",\"token\":...} stays open and receives a copy of every line, after the latest line of every session and follower of the last 30 minutes (at most 300)",
+    "control": "the same TCP port: {\"ctl\":<command>,\"token\":...}, one line back"
+  },
+  "framing": {
+    "format": "NDJSON: one JSON object per line, UTF-8",
+    "line_max_bytes": 320,
+    "note": "The limit is the board's. Lines for the board must fit; \"x\" is not sent to it and does not count."
+  },
+  "portfiles": {
+    "current": "daemon.port",
+    "current_location": "next to config.json (MIQIPET_CONFIG names config.json; the default is ~/.miqipet/config.json), mode 600",
+    "current_format": "line 1 the TCP port, line 2 the token of this run of the daemon",
+    "legacy": "miqipet.port",
+    "legacy_location": "the system's temporary folder; the port alone, read only when the current file is missing"
+  },
+  "token": "Subscriptions and control lines must carry the token; without it the daemon answers {\"ok\":false,\"error\":\"token\"} and closes. A state line with a wrong token is dropped, one without a token is accepted, and the daemon removes the token before forwarding.",
+  "states": ["idle", "thinking", "working", "waiting", "done", "error", "sleeping"],
+  "sources": {
+    "CC": "Claude Code",
+    "CX": "Codex CLI",
+    "OC": "OpenCode",
+    "PI": "pi",
+    "DS": "DeepSeek Harness",
+    "WB": "WorkBuddy",
+    "CU": "Cursor",
+    "QD": "Qoder",
+    "AG": "Antigravity"
+  },
+  "state_line": {
+    "state": "required; one of states",
+    "session": "8 hex characters naming the session; a line without it belongs to the session \"default\"",
+    "name": "the working folder's name, at most 16 characters",
+    "title": "optional, the session's title, at most 16 characters",
+    "src": "one of sources",
+    "end": "true: the session is over, remove it",
+    "agent": "6 characters naming a subagent: the line updates that follower only, not the session's own state",
+    "gone": "true with agent: the subagent finished",
+    "quiet": "true: a waiting or error state is shown without the alert",
+    "event": "the hook event the line came from",
+    "tool": "the tool in use, at most 32 characters",
+    "x": "desktop-only details of the main agent (working folder, the CLI's process, the terminal and where the session is in it, context length and speed). The daemon removes it from the line it sends to the board.",
+    "token": "see token"
+  },
+  "settings_line": {
+    "cfg": "{\"theme\": id, \"rotation\": 0-3, \"brightness\": 10-100}, every key optional; the line has no state and touches no session. The desktop pet ignores it."
+  },
+  "board": {
+    "hello": "{\"hello\":1} asks the board for one line about itself",
+    "dev": "{\"dev\":{\"fw\":..., \"chip\":..., \"theme\":..., \"rotation\":..., \"brightness\":..., \"themes\":[ids]}}, the only line the board sends"
+  },
+  "control_commands": ["status", "release", "resume", "reopen", "hello"],
+  "control_reply": "{\"ok\": bool, \"proto\": version, \"link\": \"usb\"|\"ble\"|\"none\"|\"released\", \"port\": ..., \"dev\": ..., \"dropped\": n}"
+}

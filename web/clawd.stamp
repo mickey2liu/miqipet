@@ -1,7 +1,6 @@
 # emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 6.0.13-git
-22dfc49f71344f75eaea286f9ab8b74ed1d64cb2  tools/wasm_main.cpp
-884aaee98a456c1ffb9e180993d37893ed380083  tools/build.py
-65a3886d26ce82efcfb54dfe24698215b8562bd7  tools/style-api.txt
+50dab7f636f33c31ab652ccbfb18605e0e4c69a1  tools/wasm_main.cpp
+fa3f7f2d98dd86b76aba7192dbf851ed5a287e4d  tools/build.py
 f8c4f505bff58b2ce42c6b769782efff24eb60a4  tools/preview/shim/Adafruit_I2CDevice.h
 f8c4f505bff58b2ce42c6b769782efff24eb60a4  tools/preview/shim/Adafruit_SPIDevice.h
 835cafdf08312bd6994879b78ef13c3127367351  tools/preview/shim/Adafruit_ST7789.h

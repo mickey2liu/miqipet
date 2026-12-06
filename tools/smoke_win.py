@@ -56,6 +56,7 @@ import sys
 import time
 from pathlib import Path
 
+os.environ.setdefault("MIQIPET_LANG", "zh")   # the checks look for the Chinese window titles, whatever the system's language
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 

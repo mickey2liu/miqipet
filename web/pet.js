@@ -25,8 +25,8 @@ function applyStyle(theme) {
 // firmware (app.py keeps the same for the menu and the notifications). "x" is hook.py's desktop
 // fields (working directory, terminal), only ever read by the app when a creature is clicked.
 const sessions = new Map();
-const STATE_TEXT = { idle: '待命', thinking: '思考中', working: '干活中', waiting: '等你批准', done: '完成',
-  error: '出错了', sleeping: '睡着了' };
+const STATE_TEXT = { idle: tr('待命'), thinking: tr('思考中'), working: tr('干活中'), waiting: tr('等你批准'), done: tr('完成'),
+  error: tr('出错了'), sleeping: tr('睡着了') };
 
 function remember(obj) {
   const id = String(obj.session || 'default');
@@ -63,9 +63,9 @@ setInterval(() => {
 
 function elapsed(ms) {
   const s = Math.floor(ms / 1000);
-  if (s < 60) return `${s} 秒`;
-  if (s < 3600) return `${Math.floor(s / 60)} 分钟`;
-  return `${Math.floor(s / 3600)} 小时 ${Math.floor((s % 3600) / 60)} 分`;
+  if (s < 60) return tr('{0} 秒', s);
+  if (s < 3600) return tr('{0} 分钟', Math.floor(s / 60));
+  return tr('{0} 小时 {1} 分', Math.floor(s / 3600), Math.floor((s % 3600) / 60));
 }
 
 function tokens(n) {
@@ -212,7 +212,7 @@ function showBanner(s) {
   const waitingFollower = [...s.followers?.values() || []].includes('waiting');
   const state = s.state === 'waiting' || waitingFollower ? 'waiting' : s.state;
   let text = STATE_TEXT[state] || state || '';
-  if (waitingFollower && s.state !== 'waiting') text = '子代理等你批准';
+  if (waitingFollower && s.state !== 'waiting') text = tr('子代理等你批准');
   if (state === 'working' && s.tool) text += ` · ${s.tool}`;
   if (s.since) text += ` · ${elapsed(Date.now() - s.since)}`;
   document.getElementById('banner-src').textContent = s.src || '';   // the two letters the screen shows too

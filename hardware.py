@@ -31,6 +31,7 @@ import time
 from pathlib import Path
 
 import core
+from i18n import tr
 
 CFG_KEYS = ("theme", "rotation", "brightness")
 CFG_DEFAULTS = {"theme": 1, "rotation": 1, "brightness": 100}
@@ -241,7 +242,7 @@ class Flasher:
         """source: the path of a local .bin."""
         with self.lock:
             if self.busy():
-                return {"ok": False, "explain": "正在烧录"}
+                return {"ok": False, "explain": tr("正在烧录")}
             self.reset()
             self.stage = "writing"
         threading.Thread(target=self._run, args=(port, source), name="flash", daemon=True).start()
@@ -254,17 +255,17 @@ class Flasher:
     def _run(self, port: str, source: str) -> None:
         try:
             if not 0 < Path(source).stat().st_size <= FIRMWARE_MAX_BYTES:   # before reading it all
-                return self._fail("固件文件大小不对")
+                return self._fail(tr("固件文件大小不对"))
             image = Path(source).read_bytes()
             self.version = Path(source).name
             if not 0 < len(image) <= FIRMWARE_MAX_BYTES:
-                return self._fail("固件文件大小不对")
+                return self._fail(tr("固件文件大小不对"))
             with tempfile.TemporaryDirectory(prefix="miqipet-fw-") as tmp:
                 path = Path(tmp) / "miqipet-esp32c3.bin"
                 path.write_bytes(image)
                 self._write(port, path)
         except Exception as e:   # never leave the port released
-            self._fail(f"烧录出错：{e}")
+            self._fail(tr("烧录出错：{0}", e))
             control("resume")
 
     def _write(self, port: str, path: Path) -> None:
@@ -273,11 +274,11 @@ class Flasher:
         self.stage, self.pct = "writing", 0
         released = control("release")
         if released is None:
-            return self._fail("后台没有运行")
+            return self._fail(tr("后台没有运行"))
         if not released.get("ok"):
             # A daemon too old for control lines (or refusing them) still holds the port: esptool
             # would fail on it, or both would write at once
-            return self._fail("后台没能让出串口（版本太旧），退出 MiqiPet 再打开后重试")
+            return self._fail(tr("后台没能让出串口（版本太旧），退出 MiqiPet 再打开后重试"))
         time.sleep(0.5)
         try:
             with _esptool_output(self) as out:
@@ -287,7 +288,7 @@ class Flasher:
             tail = " ".join(out.text.strip().splitlines()[-2:])
             log(f"esptool: {e!r}; {tail}")
             control("resume")
-            return self._fail(f"写入失败：{e or tail}" + ("（板子插好了吗？换一根能传数据的线再试）" if "connect" in str(e).lower() else ""))
+            return self._fail(tr("写入失败：{0}", e or tail) + (tr("（板子插好了吗？换一根能传数据的线再试）") if "connect" in str(e).lower() else ""))
         self.stage, self.pct = "restarting", 100
         control("resume")
         deadline = time.monotonic() + RESUME_WAIT_S
@@ -300,7 +301,7 @@ class Flasher:
         resend_settings()
         time.sleep(0.5)
         control("hello")   # so the next status shows the settings just sent, not the erased defaults
-        self.stage, self.message = "done", "烧录完成"
+        self.stage, self.message = "done", tr("烧录完成")
         log(f"flashed {self.version} on {port}")
 
 
@@ -370,7 +371,7 @@ def status() -> dict:
     dev = (reply or {}).get("dev") if isinstance((reply or {}).get("dev"), dict) else None
     known = board_manifest()
     has = set(dev.get("themes") or []) if dev else set()
-    themes = [{"id": i, "name": t.get("name", str(i)), "tagline": t.get("tagline", ""),
+    themes = [{"id": i, "name": tr(t.get("name", str(i))), "tagline": tr(t.get("tagline", "")),
                "squad": f"/web/board/{t['scenes']['squad']['file']}" if isinstance(t.get("scenes"), dict) and "squad" in t["scenes"] else None,
                "fps": (t["scenes"]["squad"].get("fps") or 10) if isinstance(t.get("scenes"), dict) and "squad" in t["scenes"] else None,
                "on_board": i in has if dev else None}
@@ -394,10 +395,10 @@ def send_settings(changes: dict) -> dict:
     board may have been reflashed or replaced); remembered in last_sent."""
     requested = {k: changes[k] for k in CFG_KEYS if k in changes}
     if not requested or any(not valid_cfg_value(k, v) for k, v in requested.items()):
-        return {"ok": False, "explain": "设置的值不对"}
+        return {"ok": False, "explain": tr("设置的值不对")}
     line = {"cfg": requested}
     if len(json.dumps(line, separators=(",", ":")).encode("utf-8")) > MAX_LINE_BYTES:
-        return {"ok": False, "explain": "设置太长"}
+        return {"ok": False, "explain": tr("设置太长")}
     with _config_lock:
         config = read_config()
         sent = send_line(line)
@@ -406,10 +407,10 @@ def send_settings(changes: dict) -> dict:
         try:
             write_config(config)
         except OSError as e:
-            return {"ok": False, "explain": f"配置文件写不进去：{e}"}
+            return {"ok": False, "explain": tr("配置文件写不进去：{0}", e)}
     if sent:
         threading.Thread(target=lambda: (time.sleep(0.3), control("hello")), daemon=True).start()
-    return {"ok": sent, "explain": None if sent else "后台没有运行，设置会在下次连上时补发"}
+    return {"ok": sent, "explain": None if sent else tr("后台没有运行，设置会在下次连上时补发")}
 
 
 def resend_settings() -> bool:
@@ -419,7 +420,7 @@ def resend_settings() -> bool:
 def set_port(port: str | None) -> dict:
     """None: automatic (the daemon picks an ESP32). Otherwise a port the system lists."""
     if port is not None and port not in {p["device"] for p in serial_ports()}:
-        return {"ok": False, "explain": "没有这个串口"}
+        return {"ok": False, "explain": tr("没有这个串口")}
     with _config_lock:
         config = read_config()
         if port is None:
@@ -429,10 +430,10 @@ def set_port(port: str | None) -> dict:
         try:
             write_config(config)
         except OSError as e:
-            return {"ok": False, "explain": f"配置文件写不进去：{e}"}
+            return {"ok": False, "explain": tr("配置文件写不进去：{0}", e)}
     reply = control("reopen")
     if not reply:
-        return {"ok": False, "explain": "已保存。后台太旧不能切换串口，重启 MiqiPet 后生效"}
+        return {"ok": False, "explain": tr("已保存。后台太旧不能切换串口，重启 MiqiPet 后生效")}
     return {"ok": True}
 
 
@@ -444,10 +445,10 @@ def test_creature() -> dict:
     any firmware. The pet sees it too (the daemon copies every line to subscribers)."""
     if not _test_lock.acquire(blocking=False):
         return {"ok": True}
-    fields = {"session": "~test", "name": "测试小人", "src": "CC", "quiet": True}
+    fields = {"session": "~test", "name": tr("测试小人"), "src": "CC", "quiet": True}
     if not send_line({"state": "working", **fields}):
         _test_lock.release()
-        return {"ok": False, "explain": "后台没有运行"}
+        return {"ok": False, "explain": tr("后台没有运行")}
 
     def finish() -> None:
         try:
@@ -464,13 +465,13 @@ def test_creature() -> dict:
 def flash(source: str) -> dict:
     s = control("status")
     if not s:
-        return {"ok": False, "explain": "后台没有运行或太旧，重启 MiqiPet 再试"}
+        return {"ok": False, "explain": tr("后台没有运行或太旧，重启 MiqiPet 再试")}
     port = s.get("port") or read_config().get("serial_port")
     if not port:
         espressif = [p["device"] for p in serial_ports() if p["espressif"]]
         port = espressif[0] if espressif else None
     if not port:
-        return {"ok": False, "explain": "没有找到 USB 连着的板子。烧录要用 USB 线，蓝牙不行"}
+        return {"ok": False, "explain": tr("没有找到 USB 连着的板子。烧录要用 USB 线，蓝牙不行")}
     return flasher.start(port, source)
 
 
@@ -481,11 +482,11 @@ def menu_line() -> str | None:
         return None
     link = s.get("link")
     if link == "usb":
-        return "Buddy：已连接（USB）"
+        return tr("Buddy：已连接（USB）")
     if link == "ble":
-        return "Buddy：已连接（蓝牙）"
+        return tr("Buddy：已连接（蓝牙）")
     if link == "released":
-        return "Buddy：正在烧录"
+        return tr("Buddy：正在烧录")
     return None
 
 

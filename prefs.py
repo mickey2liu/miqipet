@@ -13,6 +13,7 @@ import threading
 from pathlib import Path
 
 import core
+import i18n
 from applog import log
 
 PREFS_PATH = core.config_path().with_name("desktop.json")
@@ -34,6 +35,7 @@ DEFAULT_PREFS = {"show": True, "level": "top", "click_through": False, "fullscre
                  "deck_level": "normal",       # "normal" | "desktop" | "top"
                  "deck_immersive": False,      # macOS secondary + top: cover menu bar & Dock too
                  "deck_flash": True,           # flash edges / header when any session waits or fails
+                 "lang": "auto",               # the interface's language: "auto" (the system's) or one of i18n.LANGS
                  "x": None, "y": None}   # onboarded: the first-run guide in the settings window was finished or skipped
 LEVELS = ("top", "normal", "desktop")   # above every window (below the menu bar) / an ordinary window / on the wallpaper
 PKG_THEME = re.compile(r"^pkg:[a-z0-9][a-z0-9_-]{0,47}$")   # an old "pkg:<key>" preference: app.valid_theme maps it to the built-in theme
@@ -74,6 +76,8 @@ def load_prefs() -> dict:
             prefs[key] = value if value in (1, 2) else default
         elif key in ("level", "deck_level"):
             prefs[key] = value if value in LEVELS else default
+        elif key == "lang":
+            prefs[key] = value if value in i18n.LANGS else default
         elif key == "deck_screen":
             prefs[key] = value.strip() if isinstance(value, str) and 1 <= len(value.strip()) <= 80 else default
         elif key == "theme" and isinstance(value, str):

@@ -1,6 +1,6 @@
 # The desktop app's project: `uv run app.py` and `uv sync` use this.
 # The scripts in tools/ keep their own `# /// script` headers and run with `uv run tools/<x>.py`: they only
-# need the standard library (package.py: cryptography), so they must not drag in pywebview.
+# need the standard library, so they must not drag in pywebview.
 [project]
 name = "miqipet"
 # A placeholder: the app's real version is the VERSION file next to this one (server.APP_VERSION reads it,

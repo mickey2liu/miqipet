@@ -170,3 +170,196 @@ class MacMenu:
         # the item goes with the process anyway.
         if self.item is not None and threading.current_thread() is threading.main_thread():
             NSStatusBar.systemStatusBar().removeStatusItem_(self.item)
+
+
+# ── windows ──
+# What desktop.py asks of macOS. Everything AppKit runs on the main thread (AppHelper.callAfter).
+
+def style_settings(window, tray) -> None:
+    """A dark, transparent title bar in the page's own colour, so the arcade-style page is not topped
+    by a light system bar. pywebview already painted the NSWindow with background_color; here the
+    title bar is told to show it."""
+    def style():
+        from AppKit import NSAppearance
+        try:
+            window.setAppearance_(NSAppearance.appearanceNamed_("NSAppearanceNameDarkAqua"))
+            window.setTitlebarAppearsTransparent_(True)
+        except Exception as e:   # cosmetic only
+            log(f"settings window style: {e}")
+        if tray is not None and hasattr(tray, "ensure_delegate"):
+            tray.ensure_delegate()
+
+    AppHelper.callAfter(style)
+
+
+def style_pet(window, prefs) -> None:
+    """Once the pet's NSWindow exists: the window behaviour pywebview has no switch for. Fixed: on
+    every Space (the default window belongs to the Space it opened on and vanishes when the user
+    swipes to another), stays put in Mission Control, skipped by ⌘`, and clicking it does not
+    activate MiqiPet (the app the user is typing in keeps the keyboard; _setPreventsActivation_ is
+    private, hence the try). Preferences: level, click_through, fullscreen (apply_pet)."""
+    def style():
+        try:
+            window._setPreventsActivation_(True)
+        except Exception as e:
+            log(f"pet window: no _setPreventsActivation_: {e}")
+        _apply_pet(window, prefs)
+
+    AppHelper.callAfter(style)
+
+
+def apply_pet(window, prefs) -> None:
+    AppHelper.callAfter(_apply_pet, window, prefs)
+
+
+def _apply_pet(window, prefs) -> None:
+    """Main thread. level "top": NSFloatingWindowLevel, above every ordinary window but under the
+    menu bar and system panels (pywebview's on_top uses NSStatusWindowLevel, the menu bar's own
+    level, which also covers the menu bar). "normal": an ordinary window. "desktop": one above the
+    wallpaper, under the desktop icons and every window. click_through: clicks fall through to
+    whatever is under the pet (no dragging or right-click then; the menu bar menu has it all).
+    fullscreen: the pet also shows over another app's full-screen Space."""
+    from AppKit import (NSFloatingWindowLevel, NSNormalWindowLevel, NSWindowCollectionBehaviorCanJoinAllSpaces,
+                        NSWindowCollectionBehaviorFullScreenAuxiliary, NSWindowCollectionBehaviorIgnoresCycle,
+                        NSWindowCollectionBehaviorStationary)
+    try:
+        level = prefs["level"]
+        if level == "desktop":
+            from Quartz import CGWindowLevelForKey, kCGDesktopWindowLevelKey
+            window.setLevel_(CGWindowLevelForKey(kCGDesktopWindowLevelKey) + 1)
+        else:
+            window.setLevel_(NSFloatingWindowLevel if level == "top" else NSNormalWindowLevel)
+        behaviour = (NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorStationary
+                     | NSWindowCollectionBehaviorIgnoresCycle)
+        if prefs["fullscreen"]:
+            behaviour |= NSWindowCollectionBehaviorFullScreenAuxiliary
+        window.setCollectionBehavior_(behaviour)
+        window.setIgnoresMouseEvents_(prefs["click_through"])
+        # The pet is never the key window (it must not take the keyboard), and AppKit only
+        # delivers mouse-moved events to non-key windows that ask: the hover banner needs them
+        window.setAcceptsMouseMovedEvents_(True)
+        f = window.frame()
+        log(f"pet window: level {window.level()} visible {window.isVisible()} key {window.isKeyWindow()} "
+            f"frame ({f.origin.x:.0f}, {f.origin.y:.0f}, {f.size.width:.0f}x{f.size.height:.0f}) "
+            f"screen {window.screen() is not None} mouseMoved {window.acceptsMouseMovedEvents()}")
+    except Exception as e:
+        log(f"pet window: {e}")
+
+
+def show(window, show: bool, back: bool = False) -> None:
+    """Orders the window in or out with no activation (pywebview's show() activates the app and takes
+    the keyboard from the one in use). back: behind the other windows of its level."""
+    if not show:
+        AppHelper.callAfter(window.orderOut_, None)
+    elif back:
+        AppHelper.callAfter(window.orderBack_, None)
+    else:
+        AppHelper.callAfter(window.orderFrontRegardless)
+
+
+def activate() -> None:
+    try:
+        AppHelper.callAfter(NSApp.activateIgnoringOtherApps_, True)
+    except Exception:
+        pass
+
+
+def pointer(get_window):
+    """(vector, local): two functions for the pet's gaze, measuring the mouse against the window
+    get_window() returns. NSWindow and NSEvent are main-thread things, so a call asks the main thread
+    to measure and answers with the last measurement, one tick behind."""
+    sample: dict = {}
+
+    def measure():
+        window = get_window()
+        if window is None:
+            return
+        f = window.frame()
+        m = NSEvent.mouseLocation()
+        # Cocoa's y grows upwards; the gaze's grows downwards, like the screen
+        sample["v"] = (m.x - (f.origin.x + f.size.width / 2), (f.origin.y + f.size.height / 2) - m.y,
+                       f.size.width / 2)
+        # The mouse in the window's own coordinates (top-left origin, points), None outside: the
+        # hover banner. WKWebView only tracks the mouse in the key window, which the pet never is
+        lx, ly = m.x - f.origin.x, (f.origin.y + f.size.height) - m.y
+        sample["local"] = (round(lx), round(ly)) if 0 <= lx < f.size.width and 0 <= ly < f.size.height else None
+
+    def vector():
+        AppHelper.callAfter(measure)
+        return sample.get("v")   # last tick's, one frame behind: fine
+
+    def local():
+        return sample.get("local")
+
+    return vector, local
+
+
+def apply_deck(window, level: str, immersive: bool, is_primary: bool, cocoa_frame, tray) -> None:
+    """The Command Deck's NSWindow: its level, the Spaces it is on, its frame (cocoa_frame, or None to
+    leave it), with no shadow, not movable and never activating the app."""
+    def style():
+        from AppKit import (NSFloatingWindowLevel, NSMainMenuWindowLevel, NSNormalWindowLevel, NSScreen,
+                            NSWindowCollectionBehaviorCanJoinAllSpaces,
+                            NSWindowCollectionBehaviorFullScreenAuxiliary,
+                            NSWindowCollectionBehaviorIgnoresCycle,
+                            NSWindowCollectionBehaviorStationary)
+        from Foundation import NSMakeRect
+        try:
+            window._setPreventsActivation_(True)
+        except Exception as e:   # noqa: BLE001
+            log(f"deck window: no _setPreventsActivation_: {e}")
+        try:
+            if window.hasShadow():
+                window.setHasShadow_(False)
+            if window.isMovable():
+                window.setMovable_(False)
+            if level == "desktop":
+                from Quartz import CGWindowLevelForKey, kCGDesktopWindowLevelKey
+                target_level = CGWindowLevelForKey(kCGDesktopWindowLevelKey) + 1
+            elif level == "top":
+                if immersive and not is_primary:
+                    target_level = NSMainMenuWindowLevel + 1
+                else:
+                    target_level = NSFloatingWindowLevel
+            else:
+                target_level = NSNormalWindowLevel
+            changed = False
+            if window.level() != target_level:
+                window.setLevel_(target_level)
+                changed = True
+            # Keep the deck bound to its own desktop Space on the primary display (and on secondary
+            # displays when macOS gives each display separate Spaces, unless pinned top over
+            # full-screen apps). With CanJoinAllSpaces alone (no FullScreenAuxiliary), WindowServer
+            # detaches the window while in a full-screen Space and only re-attaches it AFTER the
+            # swipe-back animation finishes, exposing the bare desktop first.
+            separate_spaces = True
+            try:
+                separate_spaces = bool(NSScreen.screensHaveSeparateSpaces())
+            except Exception:   # noqa: BLE001
+                pass
+            behaviour = NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle
+            if not is_primary and (level == "top" or not separate_spaces):
+                behaviour |= NSWindowCollectionBehaviorCanJoinAllSpaces
+            if level == "top" and not is_primary:
+                behaviour |= NSWindowCollectionBehaviorFullScreenAuxiliary
+            if int(window.collectionBehavior()) != int(behaviour):
+                window.setCollectionBehavior_(behaviour)
+                changed = True
+            if cocoa_frame is not None:
+                cx, cy, cw, ch = cocoa_frame
+                cur = window.frame()
+                if (abs(cur.origin.x - cx) >= 0.5 or abs(cur.origin.y - cy) >= 0.5
+                        or abs(cur.size.width - cw) >= 0.5 or abs(cur.size.height - ch) >= 0.5):
+                    window.setFrame_display_(NSMakeRect(cx, cy, cw, ch), True)
+                    changed = True
+            if changed:
+                f = window.frame()
+                log(f"deck window: level {window.level()} behaviour {int(window.collectionBehavior())} "
+                    f"primary {is_primary} sepSpaces {separate_spaces} "
+                    f"frame ({f.origin.x:.0f}, {f.origin.y:.0f}, {f.size.width:.0f}x{f.size.height:.0f})")
+        except Exception as e:   # noqa: BLE001
+            log(f"deck window: {e}")
+        if tray is not None and hasattr(tray, "ensure_delegate"):
+            tray.ensure_delegate()
+
+    AppHelper.callAfter(style)

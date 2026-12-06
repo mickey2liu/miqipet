@@ -14,6 +14,7 @@ import urllib.parse
 import urllib.request
 
 import core
+from i18n import tr
 
 DEFAULT_SERVER = "https://api.miqi.dev"
 
@@ -39,7 +40,7 @@ def absolute(url: str) -> str:
     """A path on the server (or a full address) as an absolute address, http(s) only."""
     full = urllib.parse.urljoin(base_url() + "/", url)
     if urllib.parse.urlsplit(full).scheme not in ("http", "https"):
-        raise ValueError(f"不是 http 地址：{url}")
+        raise ValueError(tr("不是 http 地址：{0}", url))
     return full
 
 
@@ -50,7 +51,7 @@ class _NoDowngrade(urllib.request.HTTPRedirectHandler):
         if (urllib.parse.urlsplit(req.full_url).scheme == "https"
                 and urllib.parse.urlsplit(newurl).scheme != "https"):
             fp.close()
-            raise urllib.error.URLError(f"不安全的跳转（https → {urllib.parse.urlsplit(newurl).scheme or '?'}）")
+            raise urllib.error.URLError(tr("不安全的跳转（https → {0}）", urllib.parse.urlsplit(newurl).scheme or '?'))
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -77,7 +78,7 @@ def get(url: str, *, max_bytes: int = 1 << 20):
         with _opener.open(req, timeout=TIMEOUT_S) as resp:
             body = resp.read(max_bytes + 1)
             if len(body) > max_bytes:
-                raise HttpError(resp.status, "内容比预期的大")
+                raise HttpError(resp.status, tr("内容比预期的大"))
             return resp.status, resp.headers, body
     except urllib.error.HTTPError as e:
         raw = e.read(64 * 1024)
@@ -85,10 +86,10 @@ def get(url: str, *, max_bytes: int = 1 << 20):
             parsed = json.loads(raw)
         except ValueError:
             parsed = None
-        raise HttpError(e.code, f"服务器返回 {e.code}", parsed) from None
+        raise HttpError(e.code, tr("服务器返回 {0}", e.code), parsed) from None
     except (urllib.error.URLError, OSError, ValueError) as e:
         reason = getattr(e, "reason", e)
-        raise HttpError(0, f"连不上服务器：{reason}") from None
+        raise HttpError(0, tr("连不上服务器：{0}", reason)) from None
 
 
 def get_json(path_or_url: str):
@@ -96,4 +97,4 @@ def get_json(path_or_url: str):
     try:
         return json.loads(body)
     except ValueError:
-        raise HttpError(200, "服务器返回的不是 JSON") from None
+        raise HttpError(200, tr("服务器返回的不是 JSON")) from None

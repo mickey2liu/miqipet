@@ -13,20 +13,35 @@ import time
 from typing import TYPE_CHECKING
 
 import core
+import hardware
 from applog import log
+from i18n import tr
 
 if TYPE_CHECKING:
     from app import DesktopApp
 
 
 DAEMON_RETRY_S = 2.0
+_noted_protocol = [None]   # the daemon's protocol as last logged
+
+
+def note_protocol() -> None:
+    """Logs the line protocol the daemon speaks (the "proto" of its control replies, hook/protocol.json)
+    when it is not the one logged last. A daemon from before versions has no "proto": 0."""
+    reply = hardware.control("status", timeout=1.0)
+    if not reply:
+        return   # no daemon, or one that predates control lines
+    proto = reply.get("proto", 0)
+    if proto != _noted_protocol[0]:
+        _noted_protocol[0] = proto
+        log(f"daemon protocol {proto} (this app: {core.PROTOCOL})")
 
 
 def spawn_viewer_daemon() -> None:
     """Like hook.py's start, plus MIQIPET_KEEP_RUNNING=1: the pet is a screen, no board needed."""
     daemon = core.daemon_script()
     if daemon is None:
-        raise OSError(core.HOOK_HINT)
+        raise OSError(tr(core.HOOK_HINT))
     env = {**os.environ, "MIQIPET_KEEP_RUNNING": "1"}
     # The frozen app is its own daemon launcher (run_daemon_mode); a checkout needs uv for pyserial
     argv = [sys.executable, "--daemon"] if core.FROZEN else [shutil.which("uv") or "uv", "run", str(daemon)]
@@ -69,6 +84,7 @@ def _follow_daemon_once(app: DesktopApp, started: list) -> None:
             time.sleep(DAEMON_RETRY_S)
             continue
         port, token = found
+        note_protocol()
         hello = {"sub": "viewer", **({"token": token} if token else {})}   # an older daemon ignores the token
         try:
             with socket.create_connection(("127.0.0.1", port), timeout=2) as s:

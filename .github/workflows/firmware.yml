@@ -34,6 +34,10 @@ jobs:
         with:
           fetch-depth: 0   # the tag comes from the history of firmware/miqipet/, the notes from earlier tags
 
+      # The firmware's side of the line protocol (states, sources, the line limit) against hook/protocol.json
+      - name: Consistency (tools/check.py)
+        run: python3 tools/check.py
+
       - name: Install arduino-cli
         run: |
           mkdir -p "$HOME/.local/bin"

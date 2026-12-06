@@ -12,6 +12,7 @@ import hardware
 from applog import log
 from login_item import login_enabled, set_login
 from prefs import save_prefs
+from i18n import tr
 
 if TYPE_CHECKING:
     from app import DesktopApp
@@ -102,7 +103,7 @@ class SettingsApi:
             reply = agents.run_action(agent_id, action)
         except Exception as e:  # noqa: BLE001  - the page gets an answer, desktop.log the reason
             log(f"agent {agent_id} {action}: {e!r}")
-            reply = {"ok": False, "output": f"出错了：{type(e).__name__}", "agent": None}
+            reply = {"ok": False, "output": tr("出错了：{0}", type(e).__name__), "agent": None}
         return reply
 
     def copy(self, text):
@@ -133,8 +134,8 @@ class SettingsApi:
         """A local .bin (a build of one's own, or the merged image from the repository's releases)."""
         window = self._app.settings
         if window is None:
-            return {"ok": False, "explain": "设置窗口没开"}
-        picked = window.create_file_dialog(webview.FileDialog.OPEN, file_types=("固件 (*.bin)",))
+            return {"ok": False, "explain": tr("设置窗口没开")}
+        picked = window.create_file_dialog(webview.FileDialog.OPEN, file_types=(tr("固件 (*.bin)"),))
         if not picked:
             return {"ok": False, "cancelled": True}
         return hardware.flash(str(picked[0]))

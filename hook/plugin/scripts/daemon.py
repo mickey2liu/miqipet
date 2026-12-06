@@ -65,6 +65,7 @@ try:
 except ImportError:
     pwd = None  # Windows
 
+PROTOCOL = 1   # the line protocol this daemon speaks (hook/protocol.json); control replies carry it as "proto"
 BAUD_RATE = 115200
 DEFAULT_TCP_PORT = 48756
 # The port alone, in the shared temp folder: only for hooks and apps from before daemon.port
@@ -704,7 +705,7 @@ def handle_control(conn: socket.socket, link: "SerialLink", ctl: str) -> None:
         link.release()
     elif ctl == "hello" and link.ser is not None:
         link._hello()
-    reply = {"ok": ctl in ("status", "release", "resume", "reopen", "hello"), **link.status()}
+    reply = {"ok": ctl in ("status", "release", "resume", "reopen", "hello"), "proto": PROTOCOL, **link.status()}
     try:
         conn.settimeout(1.0)
         conn.sendall((json.dumps(reply, ensure_ascii=False) + "\n").encode("utf-8"))
@@ -979,7 +980,7 @@ def main() -> None:
         link = SerialLink(serial_port, ble)
     except Exception as e:
         sys.exit(f"Cannot open {serial_port}: {e}")
-    print("MiqiPet daemon started")
+    print(f"MiqiPet daemon started (protocol {PROTOCOL})")
     print(f"  TCP:    127.0.0.1:{actual_port}")
     print(f"  Portfile: {portfile_path()} (and {LEGACY_PORTFILE})")
     print(f"  Serial: {serial_port or ('none, using Bluetooth' if ble else 'none, subscribers only')}")

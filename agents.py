@@ -21,6 +21,7 @@ import threading
 from pathlib import Path
 
 import core
+from i18n import N_, tr
 
 # The hook folder (core.HOOK): hook/ in a checkout, the snapshot tools/bundle_repo.py put in the bundle when
 # frozen. Without it, detect_all() is empty.
@@ -30,7 +31,8 @@ HOME = Path.home()
 COMMAND_TIMEOUT_S = 120
 PLUGIN_NAME = "miqipet"        # the plugin, marketplace and DeepSeek package name since plugin 0.5.0
 OLD_PLUGIN_NAME = "clawd-mood"   # before that; an install or update takes such an installation out first
-OLD_NOTE = "接的是旧版本的插件，点「更新」换成新的"
+OLD_NOTE = N_("接的是旧版本的插件，点「更新」换成新的")
+OLD_DSH = "old"   # in place of a version: the DeepSeek package of the clawd-mood era
 OUTPUT_TAIL = 4096
 # The address of the packed DeepSeek plugin, for its desktop profile, which installs only from a pasted
 # address: the same file as hook/dist/ in the public repository. The app never downloads it; the command
@@ -151,14 +153,14 @@ def detect_claude() -> dict:
         markets = _read_json(HOME / ".claude" / "plugins" / "known_marketplaces.json")
         source = (markets or {}).get(PLUGIN_NAME, {}) if isinstance(markets, dict) else {}
         path = (source.get("source") or {}).get("path") or source.get("installLocation")
-        hooked = (_hooked("elsewhere", path, "接的是别处的一份插件，点「更新」换成这个 MiqiPet 的") if path and not _same(path, ROOT)
+        hooked = (_hooked("elsewhere", path, tr("接的是别处的一份插件，点「更新」换成这个 MiqiPet 的")) if path and not _same(path, ROOT)
                   else _hooked("found", str(listed)))
     elif OLD_PLUGIN_NAME in json.dumps(data):
-        hooked = _hooked("elsewhere", str(listed), OLD_NOTE)
+        hooked = _hooked("elsewhere", str(listed), tr(OLD_NOTE))
     else:
-        hooked = _hooked("absent", str(listed), "用 --plugin-dir 临时加载的看不到")
+        hooked = _hooked("absent", str(listed), tr("用 --plugin-dir 临时加载的看不到"))
     return {"id": "claude_code", "name": "Claude Code", "src": "CC", "tool": tool, "installed": tool is not None,
-            "hooked": hooked, "steps": "装好或更新后重启 claude，在 /hooks 里能看到 14 个事件"}
+            "hooked": hooked, "steps": tr("装好或更新后重启 claude，在 /hooks 里能看到 14 个事件")}
 
 
 def detect_codex() -> dict:
@@ -166,10 +168,10 @@ def detect_codex() -> dict:
     cache = HOME / ".codex" / "plugins" / "cache" / PLUGIN_NAME
     root = HOME / ".codex"
     hooked = (_hooked("found", str(cache)) if cache.is_dir()
-              else _hooked("elsewhere", str(cache), OLD_NOTE) if (root / "plugins" / "cache" / OLD_PLUGIN_NAME).is_dir()
+              else _hooked("elsewhere", str(cache), tr(OLD_NOTE)) if (root / "plugins" / "cache" / OLD_PLUGIN_NAME).is_dir()
               else _hooked("absent" if root.is_dir() else "unknown", str(cache)))
     return {"id": "codex", "name": "Codex CLI", "src": "CX", "tool": tool, "installed": tool is not None,
-            "hooked": hooked, "steps": "需要在 codex 里运行 /hooks，信任 12 个事件；每次更新后都要重新信任",
+            "hooked": hooked, "steps": tr("需要在 codex 里运行 /hooks，信任 12 个事件；每次更新后都要重新信任"),
             "warn_steps": True}
 
 
@@ -178,21 +180,21 @@ def detect_opencode() -> dict:
     link = HOME / ".config" / "opencode" / "plugins" / f"{PLUGIN_NAME}.js"
     target = PLUGIN / "adapters" / "opencode" / f"{PLUGIN_NAME}.js"
     if not link.exists() and not link.is_symlink() and (link.with_name(f"{OLD_PLUGIN_NAME}.js").is_symlink() or link.with_name(f"{OLD_PLUGIN_NAME}.js").exists()):
-        hooked = _hooked("elsewhere", str(link), OLD_NOTE)
+        hooked = _hooked("elsewhere", str(link), tr(OLD_NOTE))
     elif link.is_symlink():
         dest = os.readlink(link)
         hooked = (_hooked("found", str(link)) if _same(link, target)
-                  else _hooked("elsewhere", dest, "接的是别处的一份插件，点「更新」换成这个 MiqiPet 的"))
+                  else _hooked("elsewhere", dest, tr("接的是别处的一份插件，点「更新」换成这个 MiqiPet 的")))
     elif link.exists():
         if sys.platform == "win32":   # a copy there (make() below): hooked when it is this snapshot's file
             hooked = (_hooked("found", str(link)) if _same_bytes(link, target)
-                      else _hooked("elsewhere", str(link), "是别的版本的插件文件，点「更新」换成这个 MiqiPet 的"))
+                      else _hooked("elsewhere", str(link), tr("是别的版本的插件文件，点「更新」换成这个 MiqiPet 的")))
         else:
-            hooked = _hooked("unknown", str(link), "不是软链，可能是手动拷贝的")
+            hooked = _hooked("unknown", str(link), tr("不是软链，可能是手动拷贝的"))
     else:
         hooked = _hooked("absent", str(link))
     return {"id": "opencode", "name": "OpenCode", "src": "OC", "tool": tool, "installed": tool is not None,
-            "hooked": hooked, "steps": "重启 opencode 后生效；需要 OpenCode 2.0 以上"}
+            "hooked": hooked, "steps": tr("重启 opencode 后生效；需要 OpenCode 2.0 以上")}
 
 
 def detect_pi() -> dict:
@@ -209,13 +211,13 @@ def detect_pi() -> dict:
         if any(_same(p, target) for p in paths):
             hooked = _hooked("found", str(settings))
         elif paths:
-            hooked = _hooked("elsewhere", str(paths[0]), "接的是别处的一份插件，点「更新」换成这个 MiqiPet 的")
+            hooked = _hooked("elsewhere", str(paths[0]), tr("接的是别处的一份插件，点「更新」换成这个 MiqiPet 的"))
         elif _pi_old_entries(data):
-            hooked = _hooked("elsewhere", str(settings), OLD_NOTE)
+            hooked = _hooked("elsewhere", str(settings), tr(OLD_NOTE))
         else:
             hooked = _hooked("absent", str(settings))
     return {"id": "pi", "name": "pi", "src": "PI", "tool": tool, "installed": tool is not None,
-            "hooked": hooked, "steps": "重启 pi 后生效"}
+            "hooked": hooked, "steps": tr("重启 pi 后生效")}
 
 
 def _pi_old_entries(data: dict) -> list:
@@ -251,16 +253,16 @@ def detect_workbuddy() -> dict:
     source = markets.get(PLUGIN_NAME) if isinstance(markets, dict) else None
     path = ((source or {}).get("source") or {}).get("path") or (source or {}).get("installLocation")
     if cache.is_dir() and path and not _same(path, ROOT):
-        hooked = _hooked("elsewhere", path, "接的是别处的一份插件，点「更新」换成这个 MiqiPet 的")
+        hooked = _hooked("elsewhere", path, tr("接的是别处的一份插件，点「更新」换成这个 MiqiPet 的"))
     elif cache.is_dir():
         hooked = _hooked("found", str(cache))
     elif (root / "plugins" / "cache" / OLD_PLUGIN_NAME).is_dir():
-        hooked = _hooked("elsewhere", str(cache), OLD_NOTE)
+        hooked = _hooked("elsewhere", str(cache), tr(OLD_NOTE))
     else:
         hooked = _hooked("absent" if root.is_dir() else "unknown", str(cache))
     tool = str(app) if app else (cli[-1] if cli else None)
     return {"id": "workbuddy", "name": "WorkBuddy", "src": "WB", "tool": tool, "installed": cli is not None,
-            "hooked": hooked, "steps": "装好或更新后重启 WorkBuddy"}
+            "hooked": hooked, "steps": tr("装好或更新后重启 WorkBuddy")}
 
 
 def latest_dsh() -> tuple:
@@ -289,20 +291,20 @@ def detect_deepseek() -> dict:
             m = re.search(rf"{PLUGIN_NAME}-dsh-(\d+\.\d+\.\d+)\.tgz", spec)
             found[pkg.parent.name] = m.group(1) if m else "?"
         elif deps.get(f"{OLD_PLUGIN_NAME}-dsh"):
-            found[pkg.parent.name] = "旧版"   # the clawd-mood era package: counts as outdated below
+            found[pkg.parent.name] = OLD_DSH   # the clawd-mood era package: counts as outdated below
     version, name = latest_dsh()
     url = f"{DOWNLOAD_BASE}/{name}" if name else None
     if found:
-        text = "，".join(f"{v}（{'桌面版' if p == 'desktop' else p}）" for p, v in found.items())
+        text = tr("，").join(tr("{0}（{1}）", tr("旧版") if v == OLD_DSH else v, tr("桌面版") if p == "desktop" else p) for p, v in found.items())
         hooked = _hooked("found", text)
     else:
         hooked = _hooked("absent" if profiles.is_dir() else "unknown", str(profiles))
     newest = [v for v in found.values() if v != "?"]
-    outdated = bool(version and newest and any(v == "旧版" or _version(v) < _version(version) for v in newest))
+    outdated = bool(version and newest and any(v == OLD_DSH or _version(v) < _version(version) for v in newest))
     return {"id": "deepseek", "name": "DeepSeek Harness", "src": "DS", "tool": tool,
             "installed": tool is not None or (profiles / "desktop").is_dir(),
             "hooked": hooked, "versions": found, "latest": version, "outdated": outdated, "url": url,
-            "steps": "桌面版要在插件管理里粘贴地址安装；装完重启。装过旧版的，装好新的后在插件管理里把旧的移除"}
+            "steps": tr("桌面版要在插件管理里粘贴地址安装；装完重启。装过旧版的，装好新的后在插件管理里把旧的移除")}
 
 
 def _version(v: str) -> tuple:
@@ -342,14 +344,14 @@ def detect_cursor() -> dict:
         elif any(_runs_this_hook(c) for c in ours):
             hooked = _hooked("found", str(hooks))
         else:
-            hooked = _hooked("elsewhere", str(hooks), "条目指向别处的仓库")
+            hooked = _hooked("elsewhere", str(hooks), tr("条目指向别处的仓库"))
     except FileNotFoundError:
         hooked = _hooked("absent" if hooks.parent.is_dir() else "unknown", str(hooks))
     except (OSError, ValueError):   # unreadable or not plain JSON: cannot tell
         hooked = _hooked("unknown", str(hooks))
     return {"id": "cursor", "name": "Cursor", "src": "CU", "tool": tool,
             "installed": tool is not None or hooks.parent.is_dir(),
-            "hooked": hooked, "steps": "新开对话后生效"}
+            "hooked": hooked, "steps": tr("新开对话后生效")}
 
 
 QODER_DIRS = [HOME / ".qoder", HOME / ".qoder-cn"]   # the China build keeps its own
@@ -382,11 +384,11 @@ def detect_qoder() -> dict:
         groups = [g for v in ((data or {}).get("hooks") or {}).values() if isinstance(v, list) for g in v]
         ours = [h for g in groups if isinstance(g, dict) for h in (g.get("hooks") or []) if _qoder_ours(h)]
         states.append("absent" if not ours else "found" if any(_runs_this_hook(_qoder_text(h)) for h in ours) else "elsewhere")
-    where = "，".join(str(d / "settings.json") for d in dirs) or str(QODER_DIRS[0] / "settings.json")
+    where = tr("，").join(str(d / "settings.json") for d in dirs) or str(QODER_DIRS[0] / "settings.json")
     if not dirs:
         hooked = _hooked("unknown", where)
     elif "elsewhere" in states:
-        hooked = _hooked("elsewhere", where, "条目指向别处的仓库，点「更新」换成这个 MiqiPet 的")
+        hooked = _hooked("elsewhere", where, tr("条目指向别处的仓库，点「更新」换成这个 MiqiPet 的"))
     elif all(st == "found" for st in states):
         hooked = _hooked("found", where)
     elif "unknown" in states:
@@ -395,7 +397,7 @@ def detect_qoder() -> dict:
         hooked = _hooked("absent", where)
     return {"id": "qoder", "name": "Qoder", "src": "QD", "tool": tool,
             "installed": tool is not None or bool(dirs),
-            "hooked": hooked, "steps": "新开对话后生效"}
+            "hooked": hooked, "steps": tr("新开对话后生效")}
 
 
 ANTIGRAVITY_HOOKS = HOME / ".gemini" / "config" / "hooks.json"   # shared by the agy CLI, the app and the IDE
@@ -424,9 +426,9 @@ def detect_antigravity() -> dict:
         elif all(_runs_this_hook(t) for t in texts):
             hooked = _hooked("found", where)
         else:
-            hooked = _hooked("elsewhere", where, "条目指向别处的仓库，点「更新」换成这个 MiqiPet 的")
+            hooked = _hooked("elsewhere", where, tr("条目指向别处的仓库，点「更新」换成这个 MiqiPet 的"))
     return {"id": "antigravity", "name": "Antigravity", "src": "AG", "tool": tool, "installed": installed,
-            "hooked": hooked, "steps": "新开对话后生效"}
+            "hooked": hooked, "steps": tr("新开对话后生效")}
 
 
 DETECTORS = [detect_claude, detect_codex, detect_opencode, detect_pi, detect_workbuddy, detect_deepseek, detect_cursor,
@@ -529,7 +531,7 @@ def _commands(agent_id: str, action: str) -> list:
                 shutil.copy2(target, link)
             else:
                 os.symlink(target, link)
-            return "已接入"
+            return tr("已接入")
 
         def drop():
             removed = False
@@ -537,7 +539,7 @@ def _commands(agent_id: str, action: str) -> list:
                 if path.is_symlink() or (sys.platform == "win32" and path.is_file()):
                     path.unlink()
                     removed = True
-            return "已移除" if removed else "nothing to remove"
+            return tr("已移除") if removed else "nothing to remove"
         return {"install": [make], "update": [make], "remove": [drop]}[action]
     if agent_id == "pi":
         c = which("pi") or "pi"
@@ -595,19 +597,19 @@ def _run_hooks_script(name: str, verb: str) -> str:
         if isinstance(e.code, str):
             raise OSError(e.code) from None
         if e.code not in (None, 0):
-            raise OSError(f"没有成功（退出码 {e.code}）\n{out.getvalue()}".strip()) from None
+            raise OSError(tr("没有成功（退出码 {0}）\n{1}", e.code, out.getvalue()).strip()) from None
     except Exception as e:  # noqa: BLE001  - a bug in the script must not take the app down
-        raise OSError(f"没有成功：{e!r}") from None
-    return out.getvalue().strip() or "完成"
+        raise OSError(tr("没有成功：{0!r}", e)) from None
+    return out.getvalue().strip() or tr("完成")
 
 
 def run_action(agent_id: str, action: str) -> dict:
     if core.HOOK is None:
-        return {"ok": False, "output": "工具接入的组件没找到，请重新安装 MiqiPet"}
+        return {"ok": False, "output": tr("工具接入的组件没找到，请重新安装 MiqiPet")}
     if action not in ("install", "update", "remove"):
         return {"ok": False, "output": f"unknown action {action}"}
     if not _action_lock.acquire(blocking=False):
-        return {"ok": False, "output": "另一个操作还在进行，请稍等"}
+        return {"ok": False, "output": tr("另一个操作还在进行，请稍等")}
     output = []
     ok = True
     try:
@@ -627,21 +629,21 @@ def run_action(agent_id: str, action: str) -> dict:
             argv, env, cwd = step
             try:
                 done = subprocess.run(argv, cwd=cwd, env=core.system_env(env), **RUN)
-                output.append((done.stdout + done.stderr).strip() or (f"{Path(argv[0]).name} 没有成功（退出码 {done.returncode}）" if done.returncode else ""))
+                output.append((done.stdout + done.stderr).strip() or (tr("{0} 没有成功（退出码 {1}）", Path(argv[0]).name, done.returncode) if done.returncode else ""))
                 # Taking out something that is not there is fine; a failed install or update is not
                 if done.returncode and action != "remove":
                     ok = False
                     break
             except FileNotFoundError:
-                output.append(f"找不到 {Path(argv[0]).name}")
+                output.append(tr("找不到 {0}", Path(argv[0]).name))
                 ok = False
                 break
             except subprocess.TimeoutExpired:
-                output.append(f"超过 {COMMAND_TIMEOUT_S} 秒没有结束")
+                output.append(tr("超过 {0} 秒没有结束", COMMAND_TIMEOUT_S))
                 ok = False
                 break
             except OSError as e:   # not runnable (permissions, a broken .cmd): say so, not an exception in the page
-                output.append(f"{Path(argv[0]).name} 运行不了：{e}")
+                output.append(tr("{0} 运行不了：{1}", Path(argv[0]).name, e))
                 ok = False
                 break
     finally:

@@ -40,6 +40,7 @@ from pathlib import Path
 
 import core
 from applog import log
+from i18n import tr
 
 ASSETS = core.BASE / "assets"
 # The same colours as desktop_tray.py: Pet Coral, Amber Alert, Error Red
@@ -245,7 +246,7 @@ def display_list(screens: list) -> list[dict]:
         out.append({
             "id": did,
             "index": idx,
-            "name": name or ("主屏幕" if idx == 0 else f"显示器 {idx + 1}"),
+            "name": name or (tr("主屏幕") if idx == 0 else tr("显示器 {0}", idx + 1)),
             "primary": idx == 0,
             "bounds": bounds,
             "work": work,
@@ -868,13 +869,13 @@ def jump(x: dict) -> str | None:
         window = _owner_window(x)
         if window is None:
             if str(x.get("term") or "") == "tmux" or os.environ.get("TMUX"):
-                return "会话在 tmux 里，MiqiPet 不知道是哪个终端窗口"
+                return tr("会话在 tmux 里，MiqiPet 不知道是哪个终端窗口")
             if os.environ.get("WAYLAND_DISPLAY"):
-                return "找不到这个会话的窗口（Wayland 原生窗口暂时带不到前面）"
-            return "找不到这个会话所在的窗口"
+                return tr("找不到这个会话的窗口（Wayland 原生窗口暂时带不到前面）")
+            return tr("找不到这个会话所在的窗口")
         x11().activate(window)
     except OSError as e:
-        return f"没法把窗口带到前面：{e}"
+        return tr("没法把窗口带到前面：{0}", e)
     return None
 
 

@@ -9,6 +9,7 @@ import threading
 import webview
 
 from applog import log
+from i18n import tr
 
 dpi_window = None   # Windows: the pet window, whose DPI pywebview scales window.x / y / move() by
 
@@ -137,7 +138,7 @@ def _mac_displays() -> list[dict] | None:
             except Exception:   # noqa: BLE001
                 name = ""
             if not name:
-                name = "主屏幕" if idx == 0 else f"副屏 {idx}"
+                name = tr("主屏幕") if idx == 0 else tr("副屏 {0}", idx)
             bounds = [round(f.origin.x), round(main_h - (f.origin.y + f.size.height)),
                       round(f.size.width), round(f.size.height)]
             work = [round(vf.origin.x), round(main_h - (vf.origin.y + vf.size.height)),
@@ -228,7 +229,7 @@ def list_displays() -> list[dict]:
         out.append({
             "id": f"idx:{idx}",
             "index": idx,
-            "name": "主屏幕" if idx == 0 else f"显示器 {idx + 1}",
+            "name": tr("主屏幕") if idx == 0 else tr("显示器 {0}", idx + 1),
             "primary": idx == 0,
             "bounds": list(bounds),
             "work": list(work),

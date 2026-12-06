@@ -29,6 +29,7 @@ import os
 import platform
 from ctypes import wintypes
 from pathlib import Path
+from i18n import N_, tr
 
 # Our own handles on the DLLs, NOT ctypes.windll.user32: that object is shared by the whole process, and
 # the argtypes set below would apply to pywebview's calls too. Its Form.move() passes None for the
@@ -142,7 +143,7 @@ def monitors_info(window=None) -> list:
     result = []
     for idx, (primary, dev, phys_b, phys_w) in enumerate(found):
         short = dev.replace("\\\\.\\", "") if dev else f"DISPLAY{idx + 1}"
-        label = "主显示器" if primary else f"显示器 {idx + 1}"
+        label = tr("主显示器") if primary else tr("显示器 {0}", idx + 1)
         if short:
             label = f"{label} ({short})"
         result.append({
@@ -332,12 +333,12 @@ kernel32.DeleteFileW.argtypes = (wintypes.LPCWSTR,)
 
 
 WEBVIEW2_MISSING_MSG = (
-    "MiqiPet 需要 Microsoft Edge WebView2 运行时。\n"
-    "请安装它（https://developer.microsoft.com/microsoft-edge/webview2/）后再打开。"
+    N_("MiqiPet 需要 Microsoft Edge WebView2 运行时。\n"
+    "请安装它（https://developer.microsoft.com/microsoft-edge/webview2/）后再打开。")
 )
 NETFX_MISSING_MSG = (
-    "MiqiPet 需要 .NET Framework 4.6.2 或更高版本。\n"
-    "请先更新 Windows 或安装 .NET Framework 4.8 后再打开。"
+    N_("MiqiPet 需要 .NET Framework 4.6.2 或更高版本。\n"
+    "请先更新 Windows 或安装 .NET Framework 4.8 后再打开。")
 )
 _WEBVIEW2_GUIDS = (
     "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}",   # Evergreen Runtime
@@ -467,27 +468,21 @@ def has_netfx_462() -> bool:
 
 
 def startup_error_message(exc: BaseException, log_path: Path, base: Path | None = None) -> str:
-    """Accurate Chinese message for a fatal webview.start() failure on Windows (never blame WebView2
+    """Accurate message for a fatal webview.start() failure on Windows (never blame WebView2
     when WebView2 is present and the actual failure is .NET / pythonnet / DLL blocking)."""
     if not has_webview2(base):
-        return WEBVIEW2_MISSING_MSG
+        return tr(WEBVIEW2_MISSING_MSG)
     if not has_netfx_462():
-        return NETFX_MISSING_MSG
+        return tr(NETFX_MISSING_MSG)
     detail = " ".join(f"{type(exc).__name__}: {exc}".split())[:240]
     lower = detail.lower()
     if ("python.runtime" in lower or "0x80131515" in lower or "clr" in lower
             or "netfx" in lower or "coreclr" in lower):
         return (
-            "MiqiPet 无法加载界面组件（Windows 安全策略可能阻止了压缩包里的 DLL）。\n\n"
-            "请右键下载的压缩包 →「属性」→ 勾选「解除锁定」后重新解压，"
-            "或确认安全软件没有拦截 _internal 目录中的文件。\n\n"
-            f"错误详情：{detail}\n"
-            f"日志：{log_path}"
+            tr("MiqiPet 无法加载界面组件（Windows 安全策略可能阻止了压缩包里的 DLL）。\n\n请右键下载的压缩包 →「属性」→ 勾选「解除锁定」后重新解压，或确认安全软件没有拦截 _internal 目录中的文件。\n\n错误详情：{0}\n日志：{1}", detail, log_path)
         )
     return (
-        "MiqiPet 启动窗口失败。\n\n"
-        f"错误详情：{detail}\n"
-        f"日志：{log_path}"
+        tr("MiqiPet 启动窗口失败。\n\n错误详情：{0}\n日志：{1}", detail, log_path)
     )
 
 

@@ -8,16 +8,16 @@ const $ = (id) => document.getElementById(id);
 const api = () => window.pywebview && window.pywebview.api;
 
 const STATE_TEXT = {
-  idle: '待命',
-  thinking: '思考中',
-  working: '干活中',
-  waiting: '等你批准',
-  done: '完成',
-  error: '出错了',
-  sleeping: '睡着了',
+  idle: tr('待命'),
+  thinking: tr('思考中'),
+  working: tr('干活中'),
+  waiting: tr('等你批准'),
+  done: tr('完成'),
+  error: tr('出错了'),
+  sleeping: tr('睡着了'),
 };
 
-const LEVEL_TEXT = { normal: '普通', desktop: '贴桌面', top: '置顶' };
+const LEVEL_TEXT = { normal: tr('普通'), desktop: tr('贴桌面'), top: tr('置顶') };
 
 const SRC_INFO = {
   CC: { name: 'Claude Code', icon: 'icons/claude_code.svg' },
@@ -32,7 +32,7 @@ const SRC_INFO = {
 };
 
 const TERM_NAMES = {
-  'com.apple.Terminal': '终端',
+  'com.apple.Terminal': tr('终端'),
   'com.googlecode.iterm2': 'iTerm2',
   'com.microsoft.VSCode': 'VS Code',
   'com.todesktop.230313mzl4w4u92': 'Cursor',
@@ -44,7 +44,7 @@ const TERM_NAMES = {
   'dev.warp.Warp-Stable': 'Warp',
   'net.kovidgoyal.kitty': 'kitty',
   'org.alacritty': 'Alacritty',
-  'Apple_Terminal': '终端',
+  'Apple_Terminal': tr('终端'),
   'iTerm.app': 'iTerm2',
   'vscode': 'VS Code',
   'windows-terminal': 'Windows Terminal',
@@ -86,7 +86,7 @@ let totalCalls = 0;
 let completedTurns = 0;
 let newestFeedAt = 0;
 
-let mode = { theme: 1, flash: true, theme_name: '经典' };
+let mode = { theme: 1, flash: true, theme_name: tr('经典') };
 let meta = { daemon: true, preview: false, level: 'normal', inset_top: 0, insets: null, multi_screen: false, display: null };
 let appliedStyle = null;
 let linkedSid = null;
@@ -144,7 +144,7 @@ function remember(obj, overrideMeta = null, recordLive = true) {
     sessions.delete(id);
     if (focusedSid === id) focusedSid = null;
     if (recordLive && old) {
-      pushFeed({ at_ms: now, sid: id, src: old.src || '', title: old.title || old.name || id, state: 'idle', detail: '会话已结束' });
+      pushFeed({ at_ms: now, sid: id, src: old.src || '', title: old.title || old.name || id, state: 'idle', detail: tr('会话已结束') });
     }
     return;
   }
@@ -165,7 +165,7 @@ function remember(obj, overrideMeta = null, recordLive = true) {
       pushFeed({
         at_ms: now, sid: id, src: s.src || '', title: s.title || s.name || id,
         state: obj.state || 'working',
-        detail: obj.gone ? `✓ 子代理 #${obj.agent} 完成` : `+ 派发子代理 #${obj.agent}`,
+        detail: obj.gone ? tr('✓ 子代理 #{0} 完成', obj.agent) : tr('+ 派发子代理 #{0}', obj.agent),
       });
     }
   } else {
@@ -192,7 +192,7 @@ function remember(obj, overrideMeta = null, recordLive = true) {
       }
       if (typeof obj.x.detail === 'string' && obj.x.detail.trim()) nextDetail = obj.x.detail.trim();
     }
-    if (obj.event === 'BackgroundTask' && !nextDetail) nextDetail = '后台任务运行中';
+    if (obj.event === 'BackgroundTask' && !nextDetail) nextDetail = tr('后台任务运行中');
     s.detail = nextDetail || (nextTool ? '' : (['idle', 'done', 'sleeping'].includes(nextState) ? '' : prevDetail));
 
     if (overrideMeta) {
@@ -323,13 +323,13 @@ function ctxPercent(ctx) {
 
 function describeFeedAction(e) {
   if (e.state === 'waiting') {
-    return `⚠ 等你批准${e.tool ? `: ${e.tool}` : ''}${e.detail ? ` ${e.detail}` : ''}`;
+    return tr('⚠ 等你批准{0}{1}', e.tool ? `: ${e.tool}` : '', e.detail ? ` ${e.detail}` : '');
   }
   if (e.state === 'error') {
-    return `✕ 出错${e.tool ? `: ${e.tool}` : ''}${e.detail ? ` ${e.detail}` : ''}`;
+    return tr('✕ 出错{0}{1}', e.tool ? `: ${e.tool}` : '', e.detail ? ` ${e.detail}` : '');
   }
   if (e.state === 'done') {
-    return `✓ 完成本轮${e.tps ? ` · ${Math.round(e.tps)} tok/s` : ''}`;
+    return tr('✓ 完成本轮{0}', e.tps ? ` · ${Math.round(e.tps)} tok/s` : '');
   }
   if (e.tool) return `${e.tool}${e.detail ? ` ${e.detail}` : ''}`;
   if (e.detail) return e.detail;
@@ -424,7 +424,7 @@ function sortedSessions() {
 }
 
 function srcFullName(src) {
-  return SRC_INFO[src]?.name || src || 'AI 工具';
+  return SRC_INFO[src]?.name || src || tr('AI 工具');
 }
 
 function buildRibbon(s) {
@@ -508,7 +508,7 @@ function buildSessionCard(s, isFocus = false) {
     zoom.type = 'button';
     zoom.className = 'scard__zoom';
     zoom.textContent = isFocus ? '⊞' : '⤢';
-    zoom.title = isFocus ? '返回网格' : '聚焦查看';
+    zoom.title = isFocus ? tr('返回网格') : tr('聚焦查看');
     zoom.addEventListener('click', (e) => {
       e.stopPropagation();
       focusedSid = isFocus ? null : s.id;
@@ -537,7 +537,7 @@ function buildSessionCard(s, isFocus = false) {
   const label = document.createElement('span');
   label.className = 'scard__status-label';
   let stText = STATE_TEXT[st] || st;
-  if (waitingFollower && s.state !== 'waiting') stText = '子代理等你批准';
+  if (waitingFollower && s.state !== 'waiting') stText = tr('子代理等你批准');
   label.textContent = stText;
 
   const tool = document.createElement('span');
@@ -565,7 +565,7 @@ function buildSessionCard(s, isFocus = false) {
 
   const ctxCell = document.createElement('div');
   ctxCell.className = 'mcell mcell--ctx' + (s.ctx ? '' : ' mcell--empty');
-  ctxCell.innerHTML = '<em>上下文</em>';
+  ctxCell.innerHTML = `<em>${tr('上下文')}</em>`;
   const ctxVal = document.createElement('span');
   ctxVal.className = 'mcell__val';
   ctxVal.innerHTML = `<span class="mcell__num">${formatTokens(s.ctx)}</span>`;
@@ -578,7 +578,7 @@ function buildSessionCard(s, isFocus = false) {
 
   const tpsCell = document.createElement('div');
   tpsCell.className = 'mcell mcell--tps' + (s.tps ? '' : ' mcell--empty');
-  tpsCell.innerHTML = '<em>输出速度</em>';
+  tpsCell.innerHTML = `<em>${tr('输出速度')}</em>`;
   const tpsVal = document.createElement('span');
   tpsVal.className = 'mcell__val';
   const [tpsN, tpsU] = formatTpsParts(s.tps, compactUnit);
@@ -605,18 +605,18 @@ function buildSessionCard(s, isFocus = false) {
   const subCell = document.createElement('div');
   subCell.className = 'mcell mcell--sub' + (fEntries.length ? '' : ' mcell--empty');
   if (fWait) subCell.dataset.wait = 'true';
-  subCell.innerHTML = '<em>子代理</em>';
+  subCell.innerHTML = `<em>${tr('子代理')}</em>`;
   const subVal = document.createElement('span');
   subVal.className = 'mcell__val';
-  const subNum = fEntries.length ? (fWait ? (compactUnit ? `${fEntries.length}/${fWait}待` : `${fEntries.length} · ${fWait} 待批`) : `${fEntries.length}`) : '0';
-  subVal.innerHTML = `<span class="mcell__num">${subNum}</span>${(fEntries.length && !fWait && !compactUnit) ? '<small class="mcell__unit">运行</small>' : ''}`;
+  const subNum = fEntries.length ? (fWait ? (compactUnit ? tr('{0}/{1}待', fEntries.length, fWait) : tr('{0} · {1} 待批', fEntries.length, fWait)) : `${fEntries.length}`) : '0';
+  subVal.innerHTML = `<span class="mcell__num">${subNum}</span>${(fEntries.length && !fWait && !compactUnit) ? `<small class="mcell__unit">${tr('运行')}</small>` : ''}`;
   const dots = document.createElement('div');
   dots.className = 'mcell__dots';
   for (const [fid, fst] of fEntries.slice(0, 12)) {
     const dot = document.createElement('i');
     dot.className = 'fdot';
     dot.dataset.s = fst || 'working';
-    dot.title = `子代理 #${fid} · ${STATE_TEXT[fst] || fst}`;
+    dot.title = tr('子代理 #{0} · {1}', fid, STATE_TEXT[fst] || fst);
     dots.append(dot);
   }
   subCell.append(subVal, dots);
@@ -632,7 +632,7 @@ function buildSessionCard(s, isFocus = false) {
     middleExtra.className = 'scard__hero-extra';
     const subBox = document.createElement('div');
     subBox.className = 'hero-box';
-    subBox.innerHTML = `<div class="hero-box__bar">■ 子代理（${fEntries.length}）</div>`;
+    subBox.innerHTML = `<div class="hero-box__bar">${tr('■ 子代理（{0}）', fEntries.length)}</div>`;
     const subList = document.createElement('div');
     subList.className = 'hero-box__list';
     if (fEntries.length) {
@@ -640,17 +640,17 @@ function buildSessionCard(s, isFocus = false) {
         const row = document.createElement('div');
         row.className = 'hero-row';
         row.dataset.s = fst || 'working';
-        row.innerHTML = `<span class="hero-row__main">子代理 #${fid}</span><span class="hero-row__time">${STATE_TEXT[fst] || fst}</span>`;
+        row.innerHTML = `<span class="hero-row__main">${tr('子代理 #{0}', fid)}</span><span class="hero-row__time">${STATE_TEXT[fst] || fst}</span>`;
         subList.append(row);
       }
     } else {
-      subList.innerHTML = '<div class="hero-row__empty">无子代理</div>';
+      subList.innerHTML = `<div class="hero-row__empty">${tr('无子代理')}</div>`;
     }
     subBox.append(subList);
 
     const logBox = document.createElement('div');
     logBox.className = 'hero-box';
-    logBox.innerHTML = '<div class="hero-box__bar">■ 最近动态</div>';
+    logBox.innerHTML = `<div class="hero-box__bar">${tr('■ 最近动态')}</div>`;
     const logList = document.createElement('div');
     logList.className = 'hero-box__list';
     const hist = [...(s.history || [])].reverse();
@@ -669,7 +669,7 @@ function buildSessionCard(s, isFocus = false) {
         logList.append(row);
       }
     } else {
-      logList.innerHTML = '<div class="hero-row__empty">暂无记录</div>';
+      logList.innerHTML = `<div class="hero-row__empty">${tr('暂无记录')}</div>`;
     }
     logBox.append(logList);
     middleExtra.append(subBox, logBox);
@@ -706,7 +706,7 @@ function buildSessionCard(s, isFocus = false) {
   } else {
     const where = document.createElement('span');
     where.className = 'scard__where';
-    where.textContent = [describeTerm(s.x), shortPath(s.x?.cwd)].filter(Boolean).join(' · ') || `会话 #${s.id}`;
+    where.textContent = [describeTerm(s.x), shortPath(s.x?.cwd)].filter(Boolean).join(' · ') || tr('会话 #{0}', s.id);
     foot.append(where);
   }
 
@@ -763,7 +763,7 @@ function renderFeed(topUrgent) {
       $('alert-strip-ask').replaceChildren();
       feedUrgent.hidden = false;
       feedUrgent.dataset.kind = kind;
-      feedUrgent.innerHTML = `<div class="feed-urgent__haz"></div><div class="feed-urgent__inner"><div class="feed-urgent__text"><strong class="feed-urgent__title">${kind === 'error' ? '✕ ' : '⏳ '}${escapeHtml(name)}</strong><span class="feed-urgent__sub">${escapeHtml(sub || (kind === 'error' ? '会话出错' : '等你批准'))}</span></div><button class="feed-urgent__btn" type="button">▶ 去看看</button></div>`;
+      feedUrgent.innerHTML = `<div class="feed-urgent__haz"></div><div class="feed-urgent__inner"><div class="feed-urgent__text"><strong class="feed-urgent__title">${kind === 'error' ? '✕ ' : '⏳ '}${escapeHtml(name)}</strong><span class="feed-urgent__sub">${escapeHtml(sub || (kind === 'error' ? tr('会话出错') : tr('等你批准')))}</span></div><button class="feed-urgent__btn" type="button">${tr('▶ 去看看')}</button></div>`;
       feedUrgent.querySelector('button').addEventListener('click', () => jumpToSession(s.id));
       const ask = kind === 'waiting' ? askOf(s.id) : null;
       if (ask) {
@@ -776,7 +776,7 @@ function renderFeed(topUrgent) {
       feedUrgent.hidden = true;
       alertStrip.hidden = false;
       alertStrip.dataset.kind = kind;
-      $('alert-strip-tag').textContent = kind === 'error' ? '出错' : '待批准';
+      $('alert-strip-tag').textContent = kind === 'error' ? tr('出错') : tr('待批准');
       $('alert-strip-name').textContent = name;
       $('alert-strip-meta').textContent = sub;
       $('alert-strip-go').hidden = !s.x;
@@ -793,8 +793,8 @@ function renderFeed(topUrgent) {
   // Feed items (newest first)
   const recent = [...feedEntries].reverse().slice(0, 28);
   if (!recent.length) {
-    feedList.innerHTML = '<p class="feed-empty">暂无动态</p>';
-    tickerText.textContent = '暂无动态';
+    feedList.innerHTML = `<p class="feed-empty">${tr('暂无动态')}</p>`;
+    tickerText.textContent = tr('暂无动态');
     tickerEl.hidden = rightVisible;
     return;
   }
@@ -869,7 +869,7 @@ function renderAll() {
   $('tele-tps').textContent = formatTps(peakTps);
   $('tele-calls').textContent = String(totalCalls);
   $('tele-done').textContent = String(completedTurns);
-  $('telemetry-tag').textContent = errors ? '出错' : waiting ? '待批准' : busy ? '运行中' : n ? '待命' : '空闲';
+  $('telemetry-tag').textContent = errors ? tr('出错') : waiting ? tr('待批准') : busy ? tr('运行中') : n ? tr('待命') : tr('空闲');
 
   renderPulseBars();
   renderFeed(topUrgent);
@@ -882,7 +882,7 @@ function renderAll() {
   const viewBtn = $('btn-view');
   viewBtn.hidden = !(allowFocus && n > 1);
   viewBtn.dataset.active = String(focusedSid !== null);
-  viewBtn.textContent = focusedSid !== null ? '网格' : '聚焦';
+  viewBtn.textContent = focusedSid !== null ? tr('网格') : tr('聚焦');
 
   standbyEl.hidden = n > 0;
   matrixEl.hidden = n === 0 || useFocus;
@@ -914,7 +914,7 @@ function renderAll() {
         nm.textContent = s.title || s.name || s.id;
         const mt = document.createElement('div');
         mt.className = 'dock-chip__meta';
-        mt.textContent = [s.tool, s.ctx ? formatTokens(s.ctx) : '', s.tps ? `${Math.round(s.tps)} t/s` : ''].filter(Boolean).join(' · ') || '待命';
+        mt.textContent = [s.tool, s.ctx ? formatTokens(s.ctx) : '', s.tps ? `${Math.round(s.tps)} t/s` : ''].filter(Boolean).join(' · ') || tr('待命');
         btn.append(nm, mt);
         btn.addEventListener('click', () => { focusedSid = s.id; renderAll(); });
         btn.addEventListener('dblclick', () => jumpToSession(s.id));
@@ -923,7 +923,7 @@ function renderAll() {
       const back = document.createElement('button');
       back.type = 'button';
       back.className = 'dock-back';
-      back.textContent = '⊞ 返回网格';
+      back.textContent = tr('⊞ 返回网格');
       back.addEventListener('click', () => { focusedSid = null; renderAll(); });
       fleetDock.replaceChildren(...chips, back);
     } else {
@@ -943,7 +943,7 @@ function renderMeta() {
   const statusEl = $('hud-status');
   const online = Boolean(meta.daemon) || Boolean(demoRunner);
   statusEl.toggleAttribute('data-offline', !online);
-  $('hud-link-text').textContent = demoRunner ? '演示' : online ? '在线' : '离线';
+  $('hud-link-text').textContent = demoRunner ? tr('演示') : online ? tr('在线') : tr('离线');
   $('hud-preview').hidden = !meta.preview;
   $('btn-demo-stop').hidden = !demoRunner;
   deckEl.dataset.preview = String(Boolean(meta.preview));
@@ -963,8 +963,8 @@ function renderMeta() {
     requestAnimationFrame(() => computeLayout());
   }
   $('btn-screen').hidden = !meta.multi_screen;
-  $('btn-level').textContent = LEVEL_TEXT[meta.level] || '普通';
-  $('cabinet-style').textContent = mode.theme_name || '经典';
+  $('btn-level').textContent = LEVEL_TEXT[meta.level] || tr('普通');
+  $('cabinet-style').textContent = mode.theme_name || tr('经典');
 }
 
 // ── Clock & periodic refresh ─────────────────────────────────────
@@ -1008,9 +1008,9 @@ function askButtons(a) {
   };
   const what = [a.tool, a.detail].filter(Boolean).join(' · ');
   return [
-    make('allow', '✓ 允许', `允许：${what}`),
-    ...(a.always ? [make('always', '✓ 始终', `始终允许 ${a.always}`)] : []),
-    make('deny', '✗ 拒绝', `拒绝：${what}`),
+    make('allow', tr('✓ 允许'), tr('允许：{0}', what)),
+    ...(a.always ? [make('always', tr('✓ 始终'), tr('始终允许 {0}', a.always))] : []),
+    make('deny', tr('✗ 拒绝'), tr('拒绝：{0}', what)),
   ];
 }
 
@@ -1063,7 +1063,7 @@ function jumpToSession(sid) {
   if (!sid) return;
   if (demoRunner) {
     const s = sessions.get(sid);
-    showToast(`演示会话「${s?.title || s?.name || sid}」— 真实会话点击可直接跳回终端`);
+    showToast(tr('演示会话「{0}」— 真实会话点击可直接跳回终端', s?.title || s?.name || sid));
     return;
   }
   api()?.jump_session(sid);
@@ -1124,12 +1124,12 @@ $('btn-view').addEventListener('click', () => {
 });
 $('btn-screen').addEventListener('click', async () => {
   const r = await api()?.cycle_screen();
-  if (r?.name) showToast(`已切换到：${r.name}`);
+  if (r?.name) showToast(tr('已切换到：{0}', r.name));
   else if (r?.explain) showToast(r.explain);
 });
 $('btn-level').addEventListener('click', async () => {
   const r = await api()?.toggle_level();
-  if (r?.level) showToast(`看板层级已切换为「${LEVEL_TEXT[r.level] || r.level}」`);
+  if (r?.level) showToast(tr('看板层级已切换为「{0}」', LEVEL_TEXT[r.level] || r.level));
 });
 $('btn-demo').addEventListener('click', () => startDemo());
 $('btn-demo-stop').addEventListener('click', () => stopDemo(false));
@@ -1145,21 +1145,21 @@ addEventListener('keydown', (e) => {
 
 // ── Rich demo scene (pre-seeds 12m pulse, 15m ribbons & live event feed) ──
 const DEMO_EVENTS = [
-  { t: 100, send: { state: 'working', session: 'd0', name: 'my-app', title: '副屏总控台设计', src: 'CC', event: 'PreToolUse', tool: 'Edit', x: { cwd: '/Users/dev/projects/my-app', term: 'com.googlecode.iterm2', ctx: 184200, tps: 74.2, detail: 'web/deck.css' } } },
-  { t: 160, send: { state: 'thinking', session: 'd1', name: 'api-server', title: '重构订单缓存层', src: 'CX', event: 'UserPromptSubmit', x: { cwd: '/Users/dev/projects/api-server', term: 'com.microsoft.VSCode', ctx: 96400, tps: 58.6, detail: '分析 Redis 失效策略' } } },
-  { t: 220, send: { state: 'working', session: 'd2', name: 'miqipet-web', title: '官网街机动画优化', src: 'CU', event: 'PreToolUse', tool: 'Read', x: { cwd: '/Users/dev/projects/miqipet-web', term: 'com.todesktop.230313mzl4w4u92', ctx: 142800, tps: 63.1, detail: 'src/styles/arcade.css' } } },
-  { t: 280, send: { state: 'working', session: 'd3', name: 'firmware-esp', title: '蓝牙低功耗调优', src: 'AG', event: 'PreToolUse', tool: 'Bash', x: { cwd: '/Users/dev/projects/firmware-esp', term: 'com.google.antigravity', ctx: 68500, tps: 88.4, detail: 'esptool flash verify' } } },
-  { t: 900, send: { state: 'working', session: 'd0', name: 'my-app', title: '副屏总控台设计', src: 'CC', event: 'SubagentStart', agent: 'sub01a' } },
-  { t: 1400, send: { state: 'thinking', session: 'd0', name: 'my-app', title: '副屏总控台设计', src: 'CC', event: 'SubagentStart', agent: 'sub02b' } },
-  { t: 2200, send: { state: 'working', session: 'd1', name: 'api-server', title: '重构订单缓存层', src: 'CX', event: 'PreToolUse', tool: 'Bash', x: { cwd: '/Users/dev/projects/api-server', term: 'com.microsoft.VSCode', ctx: 108900, tps: 61.3, detail: 'pytest tests/cache' } } },
-  { t: 3200, send: { state: 'waiting', session: 'd2', name: 'miqipet-web', title: '官网街机动画优化', src: 'CU', event: 'PermissionRequest', tool: 'Bash', x: { cwd: '/Users/dev/projects/miqipet-web', term: 'com.todesktop.230313mzl4w4u92', ctx: 151400, tps: 66.0, detail: 'pnpm build' } } },
-  { t: 4600, send: { state: 'working', session: 'd0', name: 'my-app', title: '副屏总控台设计', src: 'CC', event: 'PreToolUse', tool: 'Bash', x: { cwd: '/Users/dev/projects/my-app', term: 'com.googlecode.iterm2', ctx: 192400, tps: 79.5, detail: 'uv run tools/build.py --check' } } },
-  { t: 6800, send: { state: 'done', session: 'd3', name: 'firmware-esp', title: '蓝牙低功耗调优', src: 'AG', event: 'Stop', x: { cwd: '/Users/dev/projects/firmware-esp', term: 'com.google.antigravity', ctx: 74200, tps: 88.4 } } },
-  { t: 9200, send: { state: 'working', session: 'd2', name: 'miqipet-web', title: '官网街机动画优化', src: 'CU', event: 'PostToolUse', tool: 'Edit', x: { cwd: '/Users/dev/projects/miqipet-web', term: 'com.todesktop.230313mzl4w4u92', ctx: 158900, tps: 64.7, detail: 'src/app/page.tsx' } } },
-  { t: 11500, send: { state: 'done', session: 'd0', name: 'my-app', title: '副屏总控台设计', src: 'CC', event: 'SubagentStop', agent: 'sub02b', gone: true } },
-  { t: 14000, send: { state: 'error', session: 'd1', name: 'api-server', title: '重构订单缓存层', src: 'CX', event: 'StopFailure', tool: 'Bash', x: { cwd: '/Users/dev/projects/api-server', term: 'com.microsoft.VSCode', ctx: 121500, tps: 54.0, detail: 'pytest exit 1' } } },
-  { t: 18500, send: { state: 'thinking', session: 'd1', name: 'api-server', title: '重构订单缓存层', src: 'CX', event: 'UserPromptSubmit', x: { cwd: '/Users/dev/projects/api-server', term: 'com.microsoft.VSCode', ctx: 126300, tps: 59.8 } } },
-  { t: 21000, send: { state: 'done', session: 'd0', name: 'my-app', title: '副屏总控台设计', src: 'CC', event: 'Stop', x: { cwd: '/Users/dev/projects/my-app', term: 'com.googlecode.iterm2', ctx: 204100, tps: 81.0 } } },
+  { t: 100, send: { state: 'working', session: 'd0', name: 'my-app', title: tr('副屏总控台设计'), src: 'CC', event: 'PreToolUse', tool: 'Edit', x: { cwd: '/Users/dev/projects/my-app', term: 'com.googlecode.iterm2', ctx: 184200, tps: 74.2, detail: 'web/deck.css' } } },
+  { t: 160, send: { state: 'thinking', session: 'd1', name: 'api-server', title: tr('重构订单缓存层'), src: 'CX', event: 'UserPromptSubmit', x: { cwd: '/Users/dev/projects/api-server', term: 'com.microsoft.VSCode', ctx: 96400, tps: 58.6, detail: tr('分析 Redis 失效策略') } } },
+  { t: 220, send: { state: 'working', session: 'd2', name: 'miqipet-web', title: tr('官网街机动画优化'), src: 'CU', event: 'PreToolUse', tool: 'Read', x: { cwd: '/Users/dev/projects/miqipet-web', term: 'com.todesktop.230313mzl4w4u92', ctx: 142800, tps: 63.1, detail: 'src/styles/arcade.css' } } },
+  { t: 280, send: { state: 'working', session: 'd3', name: 'firmware-esp', title: tr('蓝牙低功耗调优'), src: 'AG', event: 'PreToolUse', tool: 'Bash', x: { cwd: '/Users/dev/projects/firmware-esp', term: 'com.google.antigravity', ctx: 68500, tps: 88.4, detail: 'esptool flash verify' } } },
+  { t: 900, send: { state: 'working', session: 'd0', name: 'my-app', title: tr('副屏总控台设计'), src: 'CC', event: 'SubagentStart', agent: 'sub01a' } },
+  { t: 1400, send: { state: 'thinking', session: 'd0', name: 'my-app', title: tr('副屏总控台设计'), src: 'CC', event: 'SubagentStart', agent: 'sub02b' } },
+  { t: 2200, send: { state: 'working', session: 'd1', name: 'api-server', title: tr('重构订单缓存层'), src: 'CX', event: 'PreToolUse', tool: 'Bash', x: { cwd: '/Users/dev/projects/api-server', term: 'com.microsoft.VSCode', ctx: 108900, tps: 61.3, detail: 'pytest tests/cache' } } },
+  { t: 3200, send: { state: 'waiting', session: 'd2', name: 'miqipet-web', title: tr('官网街机动画优化'), src: 'CU', event: 'PermissionRequest', tool: 'Bash', x: { cwd: '/Users/dev/projects/miqipet-web', term: 'com.todesktop.230313mzl4w4u92', ctx: 151400, tps: 66.0, detail: 'pnpm build' } } },
+  { t: 4600, send: { state: 'working', session: 'd0', name: 'my-app', title: tr('副屏总控台设计'), src: 'CC', event: 'PreToolUse', tool: 'Bash', x: { cwd: '/Users/dev/projects/my-app', term: 'com.googlecode.iterm2', ctx: 192400, tps: 79.5, detail: 'uv run tools/build.py --check' } } },
+  { t: 6800, send: { state: 'done', session: 'd3', name: 'firmware-esp', title: tr('蓝牙低功耗调优'), src: 'AG', event: 'Stop', x: { cwd: '/Users/dev/projects/firmware-esp', term: 'com.google.antigravity', ctx: 74200, tps: 88.4 } } },
+  { t: 9200, send: { state: 'working', session: 'd2', name: 'miqipet-web', title: tr('官网街机动画优化'), src: 'CU', event: 'PostToolUse', tool: 'Edit', x: { cwd: '/Users/dev/projects/miqipet-web', term: 'com.todesktop.230313mzl4w4u92', ctx: 158900, tps: 64.7, detail: 'src/app/page.tsx' } } },
+  { t: 11500, send: { state: 'done', session: 'd0', name: 'my-app', title: tr('副屏总控台设计'), src: 'CC', event: 'SubagentStop', agent: 'sub02b', gone: true } },
+  { t: 14000, send: { state: 'error', session: 'd1', name: 'api-server', title: tr('重构订单缓存层'), src: 'CX', event: 'StopFailure', tool: 'Bash', x: { cwd: '/Users/dev/projects/api-server', term: 'com.microsoft.VSCode', ctx: 121500, tps: 54.0, detail: 'pytest exit 1' } } },
+  { t: 18500, send: { state: 'thinking', session: 'd1', name: 'api-server', title: tr('重构订单缓存层'), src: 'CX', event: 'UserPromptSubmit', x: { cwd: '/Users/dev/projects/api-server', term: 'com.microsoft.VSCode', ctx: 126300, tps: 59.8 } } },
+  { t: 21000, send: { state: 'done', session: 'd0', name: 'my-app', title: tr('副屏总控台设计'), src: 'CC', event: 'Stop', x: { cwd: '/Users/dev/projects/my-app', term: 'com.googlecode.iterm2', ctx: 204100, tps: 81.0 } } },
 ];
 
 function seedDemoHistory() {
@@ -1174,11 +1174,11 @@ function seedDemoHistory() {
     for (let k = 0; k < cnt; k++) pulseEvents.push([t + k * 2500, b === 21 && k === 0 ? 'waiting' : 'working']);
   });
   feedEntries = [
-    { at_ms: now - 165000, sid: 'd3', src: 'AG', title: '蓝牙低功耗调优', state: 'working', tool: 'Read', detail: 'firmware/ble_link.cpp' },
-    { at_ms: now - 130000, sid: 'd0', src: 'CC', title: '副屏总控台设计', state: 'working', tool: 'Grep', detail: 'list_displays' },
-    { at_ms: now - 95000, sid: 'd1', src: 'CX', title: '重构订单缓存层', state: 'working', tool: 'Edit', detail: 'src/cache/store.ts' },
-    { at_ms: now - 62000, sid: 'd0', src: 'CC', title: '副屏总控台设计', state: 'working', tool: 'Read', detail: 'screens.py' },
-    { at_ms: now - 34000, sid: 'd2', src: 'CU', title: '官网街机动画优化', state: 'thinking', tool: '', detail: '思考中' },
+    { at_ms: now - 165000, sid: 'd3', src: 'AG', title: tr('蓝牙低功耗调优'), state: 'working', tool: 'Read', detail: 'firmware/ble_link.cpp' },
+    { at_ms: now - 130000, sid: 'd0', src: 'CC', title: tr('副屏总控台设计'), state: 'working', tool: 'Grep', detail: 'list_displays' },
+    { at_ms: now - 95000, sid: 'd1', src: 'CX', title: tr('重构订单缓存层'), state: 'working', tool: 'Edit', detail: 'src/cache/store.ts' },
+    { at_ms: now - 62000, sid: 'd0', src: 'CC', title: tr('副屏总控台设计'), state: 'working', tool: 'Read', detail: 'screens.py' },
+    { at_ms: now - 34000, sid: 'd2', src: 'CU', title: tr('官网街机动画优化'), state: 'thinking', tool: '', detail: tr('思考中') },
   ];
   // Seed realistic 15m timelines once demo sessions are created
   const mkRibbon = (seq) => seq.map(([minAgo, st]) => ({ at_ms: now - minAgo * 60000, state: st }));

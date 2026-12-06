@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+from i18n import tr
 
 SESSION_EXPIRE_S = 30 * 60   # the firmware's SESSION_EXPIRE_MS
 
@@ -65,7 +66,7 @@ class Alerts:
                     self.feed = (self.feed + [{
                         "at_ms": now_ms, "sid": sid, "src": old.get("src") or "",
                         "title": self.label(old), "state": "idle", "event": "SessionEnd",
-                        "tool": "", "detail": "会话已结束",
+                        "tool": "", "detail": tr("会话已结束"),
                     }])[-60:]
             else:
                 s = self.sessions.setdefault(sid, {"id": sid, "own": "idle", "followers": {}, "quiet": False, "name": "",
@@ -91,7 +92,7 @@ class Alerts:
                         "at_ms": now_ms, "sid": sid, "src": s.get("src") or "",
                         "title": self.label(s), "state": obj.get("state") or "working",
                         "event": "SubagentStop" if obj.get("gone") else (event or "SubagentStart"),
-                        "tool": "", "detail": f"子代理 #{agent}" + (" 已完成" if obj.get("gone") else " 启动"),
+                        "tool": "", "detail": tr("子代理 #{0}", agent) + (tr(" 已完成") if obj.get("gone") else tr(" 启动")),
                         "agent": agent, "gone": bool(obj.get("gone")),
                     }])[-60:]
                 else:
@@ -120,7 +121,7 @@ class Alerts:
                         if isinstance(x.get("detail"), str) and x["detail"].strip():
                             detail = x["detail"].strip()[:64]
                     if event == "BackgroundTask" and not detail:
-                        detail = "后台任务运行中"
+                        detail = tr("后台任务运行中")
                     s["detail"] = detail if (tool or detail) else ("" if state in ("idle", "done", "sleeping") else prev_detail)
 
                     # Timeline points for the 15-minute color ribbon

@@ -11,7 +11,6 @@
 //                          the theme's colour for it (error beats waiting), for the pet's border
 //   clawd_theme(id)        switch theme without the on-screen notice a cfg line shows (the style
 //                          preview and a pet with its own style); unknown ids fall back to theme 1
-//   clawd_use(theme, n)    same for a theme loaded from a style package whose SKINS has n agents
 //   clawd_gaze(x, y)       where the squad looks, -1..1 on each axis (y down), 0 0 straight ahead:
 //                          the pet's eyes follow the mouse (app.py reads the mouse, the page can't)
 //   clawd_hit(x, y)        the id of the session drawn under screen pixel (x, y) in the last frame,
@@ -49,8 +48,8 @@ void host_frame(const uint16_t* buf, int, int) {
 // Declared below, after the sketch (it reads the session table)
 void hostCreature(const char* src, uint8_t color, unsigned long sinceMs, int16_t x, int16_t y, int16_t w, int16_t h);
 
-// Without a define (the app's web/clawd.js) THEMES[] has every theme. CLAWD_SITE (site/clawd.js):
-// THEME_TABLE_SITE only, the themes the website shows; the others are not linked. theme.h has
+// Without a define (the app's web/clawd.js) THEMES[] has every theme. CLAWD_SITE (build.py --site):
+// THEME_TABLE_SITE only; the others are not linked. theme.h has
 // #pragma once, so including it first and redefining THEME_TABLE changes the sketch's THEMES[].
 #ifdef CLAWD_SITE
 #include "theme.h"
@@ -151,16 +150,6 @@ EMSCRIPTEN_KEEPALIVE void clawd_theme(int id) {
   const Theme* t = findTheme(id);
   if (!t) t = THEMES[0];
   themeSkins = SKIN_COUNT;
-  if (t != T) useTheme(t, millis());
-}
-
-// A theme from a style package (a side module): its entry returns the Theme, which never joins THEMES.
-// skins is how many agents its SKINS table has (clawd_package_skins(); 7 for a package built before
-// that existed, which is also before the eighth agent).
-EMSCRIPTEN_KEEPALIVE void clawd_use(const Theme* t, int skins) {
-  // A package that says it has no skins, or no sessions per page (paging divides by it), is broken
-  if (!t || skins <= 0 || t->perPage == 0) return;
-  themeSkins = skins < SKIN_COUNT ? skins : SKIN_COUNT;
   if (t != T) useTheme(t, millis());
 }
 

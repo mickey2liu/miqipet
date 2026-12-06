@@ -79,6 +79,7 @@ from pathlib import Path
 
 import core
 import server
+from i18n import tr
 
 BUNDLE_ID = "dev.miqi.pet"               # MiqiPet.spec's CFBundleIdentifier
 WINDOWS = sys.platform == "win32"
@@ -221,7 +222,7 @@ def bundle_info(app: Path) -> dict:
         with open(app / "Contents" / "Info.plist", "rb") as fh:
             info = plistlib.load(fh)
     except (OSError, ValueError, plistlib.InvalidFileException) as e:
-        raise UpdateError(f"新版本的 Info.plist 读不了：{e}") from None
+        raise UpdateError(tr("新版本的 Info.plist 读不了：{0}", e)) from None
     return info if isinstance(info, dict) else {}
 
 
@@ -266,11 +267,11 @@ def _download_url_ok(url: str) -> bool:
 def _asset_fields(asset: dict) -> tuple:
     url, sha, size = asset.get("url"), str(asset.get("sha256", "")).lower(), asset.get("size")
     if not isinstance(url, str) or not _download_url_ok(url):
-        raise UpdateError("安装包地址不是 https")
+        raise UpdateError(tr("安装包地址不是 https"))
     if not SHA256_RE.match(sha):
-        raise UpdateError("服务器没有给出安装包的 sha256")
+        raise UpdateError(tr("服务器没有给出安装包的 sha256"))
     if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
-        raise UpdateError("服务器没有给出安装包的大小")
+        raise UpdateError(tr("服务器没有给出安装包的大小"))
     return url, sha, size
 
 
@@ -293,9 +294,9 @@ def release_public_key():
             pem = (Path(override) if override else RELEASE_PUBKEY).read_bytes()
         key = load_pem_public_key(pem)
     except (OSError, ValueError, UnicodeError) as e:
-        raise UpdateError(f"读不了验证更新用的公钥：{e}") from None
+        raise UpdateError(tr("读不了验证更新用的公钥：{0}", e)) from None
     if not isinstance(key, Ed25519PublicKey):
-        raise UpdateError("验证更新用的公钥不是 Ed25519")
+        raise UpdateError(tr("验证更新用的公钥不是 Ed25519"))
     return key
 
 
@@ -312,11 +313,11 @@ def fetch_signature(url: str) -> bytes:
         with server.urlopen(req, timeout=DOWNLOAD_TIMEOUT_S) as resp:
             raw = resp.read(MAX_SIG_BYTES + 1)
     except urllib.error.HTTPError as e:
-        raise UpdateError(f"拿不到这个版本的签名（服务器返回 {e.code}），没有安装") from None
+        raise UpdateError(tr("拿不到这个版本的签名（服务器返回 {0}），没有安装", e.code)) from None
     except (urllib.error.URLError, OSError, ValueError) as e:
-        raise UpdateError(f"拿不到这个版本的签名：{getattr(e, 'reason', e)}") from None
+        raise UpdateError(tr("拿不到这个版本的签名：{0}", getattr(e, 'reason', e))) from None
     if len(raw) > MAX_SIG_BYTES:
-        raise UpdateError("这个版本的签名文件太大，没有安装")
+        raise UpdateError(tr("这个版本的签名文件太大，没有安装"))
     import base64
     import binascii
     try:
@@ -324,7 +325,7 @@ def fetch_signature(url: str) -> bytes:
     except (binascii.Error, ValueError):
         signature = b""
     if len(signature) != 64:
-        raise UpdateError("这个版本的签名格式不对，没有安装")
+        raise UpdateError(tr("这个版本的签名格式不对，没有安装"))
     return signature
 
 
@@ -340,7 +341,7 @@ def verify_release(asset: dict, version: str) -> None:
     try:
         key.verify(signature, message)
     except InvalidSignature:
-        raise UpdateError("这个版本的签名不对（不是 MiqiPet 作者发的，或者和版本号对不上），没有安装") from None
+        raise UpdateError(tr("这个版本的签名不对（不是 MiqiPet 作者发的，或者和版本号对不上），没有安装")) from None
 
 
 def download(asset: dict, dest: Path, progress=None) -> Path:
@@ -368,7 +369,7 @@ def download(asset: dict, dest: Path, progress=None) -> Path:
                     break
                 got += len(chunk)
                 if got > size + SLACK:
-                    raise UpdateError("下载的内容比服务器说的大")
+                    raise UpdateError(tr("下载的内容比服务器说的大"))
                 digest.update(chunk)
                 out.write(chunk)
                 pct = min(99, got * 100 // size)
@@ -380,16 +381,16 @@ def download(asset: dict, dest: Path, progress=None) -> Path:
         raise
     except urllib.error.HTTPError as e:
         part.unlink(missing_ok=True)
-        raise UpdateError(f"下载失败：服务器返回 {e.code}") from None
+        raise UpdateError(tr("下载失败：服务器返回 {0}", e.code)) from None
     except (urllib.error.URLError, OSError, ValueError) as e:
         part.unlink(missing_ok=True)
-        raise UpdateError(f"下载失败：{getattr(e, 'reason', e)}") from None
+        raise UpdateError(tr("下载失败：{0}", getattr(e, 'reason', e))) from None
     if got != size:
         part.unlink(missing_ok=True)
-        raise UpdateError(f"下载的大小不对（{got} 字节，应为 {size}）")
+        raise UpdateError(tr("下载的大小不对（{0} 字节，应为 {1}）", got, size))
     if digest.hexdigest() != sha:
         part.unlink(missing_ok=True)
-        raise UpdateError("下载的安装包 sha256 不对，没有安装")
+        raise UpdateError(tr("下载的安装包 sha256 不对，没有安装"))
     os.replace(part, final)
     if progress:
         progress(100)
@@ -408,7 +409,7 @@ def _run(argv: list, what: str, timeout: int = 300) -> subprocess.CompletedProce
     try:
         return subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.SubprocessError) as e:
-        raise UpdateError(f"{what}：{e}") from None
+        raise UpdateError(tr("{0}：{1}", what, e)) from None
 
 
 def unzip(zip_path: Path, staging: Path) -> Path:
@@ -424,21 +425,21 @@ def unzip(zip_path: Path, staging: Path) -> Path:
             with zipfile.ZipFile(zip_path) as zf:
                 zf.extractall(staging)   # Python strips absolute paths and ".." members
         except (OSError, zipfile.BadZipFile) as e:
-            raise UpdateError(f"解压失败：{e}") from None
+            raise UpdateError(tr("解压失败：{0}", e)) from None
     elif LINUX:
         import zipfile
         try:
             unzip_unix(zip_path, staging)
         except (OSError, ValueError, zipfile.BadZipFile) as e:
-            raise UpdateError(f"解压失败：{e}") from None
+            raise UpdateError(tr("解压失败：{0}", e)) from None
     else:
-        proc = _run(["ditto", "-x", "-k", str(zip_path), str(staging)], "解压失败")
+        proc = _run(["ditto", "-x", "-k", str(zip_path), str(staging)], tr("解压失败"))
         if proc.returncode != 0:
-            raise UpdateError(f"解压失败：{(proc.stderr or proc.stdout).strip()[:300]}")
+            raise UpdateError(tr("解压失败：{0}", (proc.stderr or proc.stdout).strip()[:300]))
     app = staging / APP_NAME
     if not is_install(app):
         found = [p.name for p in staging.iterdir()]
-        raise UpdateError(f"安装包里没有 {APP_NAME}" + (f"（有 {', '.join(found)}）" if found else ""))
+        raise UpdateError(tr("安装包里没有 {0}", APP_NAME) + (tr("（有 {0}）", ', '.join(found)) if found else ""))
     return app
 
 
@@ -462,11 +463,11 @@ def unzip_unix(zip_path: Path, staging: Path) -> None:
         for info in links:
             name = Path(info.filename)
             if name.is_absolute() or ".." in name.parts:
-                raise ValueError(f"安装包里的路径不对：{info.filename}")
+                raise ValueError(tr("安装包里的路径不对：{0}", info.filename))
             link = root / name
             target = zf.read(info).decode("utf-8")
             if os.path.isabs(target) or root not in (link.parent / target).resolve().parents:
-                raise ValueError(f"安装包里的链接指到了外面：{info.filename}")
+                raise ValueError(tr("安装包里的链接指到了外面：{0}", info.filename))
             link.parent.mkdir(parents=True, exist_ok=True)
             link.unlink(missing_ok=True)
             os.symlink(target, link)
@@ -474,7 +475,7 @@ def unzip_unix(zip_path: Path, staging: Path) -> None:
         # Once more with every link in place: a link checked alone can end up outside through one made after it
         for link in made:
             if root not in link.resolve().parents:
-                raise ValueError(f"安装包里的链接指到了外面：{link.relative_to(root)}")
+                raise ValueError(tr("安装包里的链接指到了外面：{0}", link.relative_to(root)))
 
 
 def verify_app(app: Path, version: str, required_team: str | None) -> None:
@@ -484,29 +485,29 @@ def verify_app(app: Path, version: str, required_team: str | None) -> None:
     Linux: the same as Windows."""
     if FOLDER:
         if not (app / EXE_NAME).is_file():
-            raise UpdateError(f"安装包里没有 {EXE_NAME}，没有安装")
+            raise UpdateError(tr("安装包里没有 {0}，没有安装", EXE_NAME))
         try:
             found = (app / "_internal" / "VERSION").read_text(encoding="utf-8").strip()
         except OSError as e:
-            raise UpdateError(f"新版本的 VERSION 读不了：{e}") from None
+            raise UpdateError(tr("新版本的 VERSION 读不了：{0}", e)) from None
         if found != version:
-            raise UpdateError(f"安装包里的版本是 {found!r}，不是 {version}")
+            raise UpdateError(tr("安装包里的版本是 {0!r}，不是 {1}", found, version))
         return
     info = bundle_info(app)
     if info.get("CFBundleIdentifier") != BUNDLE_ID:
-        raise UpdateError(f"不是 MiqiPet（{info.get('CFBundleIdentifier')!r}），没有安装")
+        raise UpdateError(tr("不是 MiqiPet（{0!r}），没有安装", info.get('CFBundleIdentifier')))
     if str(info.get("CFBundleShortVersionString", "")).strip() != version:
-        raise UpdateError(f"安装包里的版本是 {info.get('CFBundleShortVersionString')!r}，不是 {version}")
-    proc = _run(["codesign", "--verify", "--deep", "--strict", "--verbose=1", str(app)], "没法校验签名")
+        raise UpdateError(tr("安装包里的版本是 {0!r}，不是 {1}", info.get('CFBundleShortVersionString'), version))
+    proc = _run(["codesign", "--verify", "--deep", "--strict", "--verbose=1", str(app)], tr("没法校验签名"))
     if proc.returncode != 0:
-        raise UpdateError(f"新版本的签名校验不过：{(proc.stderr or proc.stdout).strip()[:300]}")
+        raise UpdateError(tr("新版本的签名校验不过：{0}", (proc.stderr or proc.stdout).strip()[:300]))
     if required_team:
         team = team_id(app)
         if team != required_team:
-            raise UpdateError(f"新版本的开发者（{team or '无'}）和当前的（{required_team}）不一样，没有安装")
-        proc = _run(["spctl", "-a", "-vv", "-t", "exec", str(app)], "没法做 Gatekeeper 检查")
+            raise UpdateError(tr("新版本的开发者（{0}）和当前的（{1}）不一样，没有安装", team or tr("无"), required_team))
+        proc = _run(["spctl", "-a", "-vv", "-t", "exec", str(app)], tr("没法做 Gatekeeper 检查"))
         if proc.returncode != 0:
-            raise UpdateError(f"Gatekeeper 不认新版本：{(proc.stderr or proc.stdout).strip()[:300]}")
+            raise UpdateError(tr("Gatekeeper 不认新版本：{0}", (proc.stderr or proc.stdout).strip()[:300]))
 
 
 def download_and_stage(asset: dict, version: str, progress=None, required_team: str | None = None,
@@ -514,7 +515,7 @@ def download_and_stage(asset: dict, version: str, progress=None, required_team: 
     """Release signature + download + verify + unzip + verify: the staged MiqiPet.app, ready for
     apply_and_relaunch()."""
     if not isinstance(asset, dict):
-        raise UpdateError("这个版本没有可自动安装的 zip 包")
+        raise UpdateError(tr("这个版本没有可自动安装的 zip 包"))
     verify_release(asset, version)
     folder = (base or updates_dir()) / version
     zip_path = download(asset, folder, progress)
@@ -576,7 +577,7 @@ def take_failure(base: Path | None = None) -> str | None:
     except OSError:
         return None
     marker.unlink(missing_ok=True)
-    return reason or "原因不明，见 updates/apply.log"
+    return reason or tr("原因不明，见 updates/apply.log")
 
 
 # ── 5. apply ─────────────────────────────────────────────────────
@@ -790,12 +791,21 @@ Reopen
 """
 
 
+_REASON = re.compile(r'((?:fail|Fail) ")([^"\n]*)(")')
+
+
+def _localized(script: str) -> str:
+    """An apply script with its failure reasons (fail "…") in the language in use: the app shows the
+    reason after it starts again. The translations are checked by tools/check.py like tr()'s texts."""
+    return _REASON.sub(lambda m: m.group(1) + tr(m.group(2)) + m.group(3), script)
+
+
 def _ps_quote(text: str) -> str:
     return str(text).replace("'", "''")
 
 
 def apply_script_win(pid: int, target: Path, staged: Path, log: Path) -> str:
-    out = APPLY_SCRIPT_WIN
+    out = _localized(APPLY_SCRIPT_WIN)
     for key, value in (("@PID@", str(int(pid))), ("@TARGET@", _ps_quote(target)), ("@NEW@", _ps_quote(staged)),
                        ("@LOG@", _ps_quote(log)), ("@FAILED@", _ps_quote(log.parent / FAILED_MARKER))):
         out = out.replace(key, value)
@@ -811,7 +821,7 @@ def _ere_escape(text: str) -> str:
 def apply_script(pid: int, target: Path, staged: Path, log: Path) -> str:
     exe = f"{target}/MiqiPet" if LINUX else f"{target}/Contents/MacOS/MiqiPet"
     daemon_re = "^" + _ere_escape(f"{exe} --daemon")   # anchored at the start only
-    return (APPLY_SCRIPT_LINUX if LINUX else APPLY_SCRIPT).format(pid=int(pid), target=shlex.quote(str(target)), new=shlex.quote(str(staged)),
+    return _localized(APPLY_SCRIPT_LINUX if LINUX else APPLY_SCRIPT).format(pid=int(pid), target=shlex.quote(str(target)), new=shlex.quote(str(staged)),
                                log=shlex.quote(str(log)), failed=shlex.quote(str(log.parent / FAILED_MARKER)),
                                daemon_re=shlex.quote(daemon_re))
 
@@ -876,20 +886,20 @@ def apply_and_relaunch(staged_app: Path, quit, target: Path | None = None) -> No
     does os._exit). `target` is the running bundle unless given (tests)."""
     target = target or running_bundle()
     if target is None:
-        raise UpdateError("这不是打包的 MiqiPet（源码检出），不替换")
+        raise UpdateError(tr("这不是打包的 MiqiPet（源码检出），不替换"))
     if not WINDOWS and "/AppTranslocation/" in str(target):
-        raise UpdateError("MiqiPet 是从下载位置直接打开的，请先把它放进「应用程序」再更新")
+        raise UpdateError(tr("MiqiPet 是从下载位置直接打开的，请先把它放进「应用程序」再更新"))
     if not can_write(target.parent):
-        raise UpdateError(f"没有权限改写 {target.parent}")
+        raise UpdateError(tr("没有权限改写 {0}", target.parent))
     if not is_install(staged_app):
-        raise UpdateError("下载好的新版本不在了，请重新下载")
+        raise UpdateError(tr("下载好的新版本不在了，请重新下载"))
     log = updates_dir() / "apply.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     script = write_apply_script(os.getpid(), target, staged_app, log)
     try:
         spawn_apply_script(script)
     except OSError as e:
-        raise UpdateError(f"启动安装脚本失败：{e}") from None
+        raise UpdateError(tr("启动安装脚本失败：{0}", e)) from None
     quit()
 
 
@@ -929,7 +939,7 @@ class Updater:
             self._log(f"update: startup housekeeping failed: {e!r}")
             reason = None
         if reason:   # the last apply script failed and reopened the old app: say so (menu, settings page)
-            self.state, self.error = "error", f"上次更新失败：{reason}"
+            self.state, self.error = "error", tr("上次更新失败：{0}", reason)
             self._log(f"update: last apply failed: {reason}")
 
     # ── what the UI shows ──
@@ -981,7 +991,7 @@ class Updater:
                 with self.lock:
                     self.busy = False
                 if manual:
-                    self._set("error", error=f"检查更新失败：{e}")
+                    self._set("error", error=tr("检查更新失败：{0}", e))
                 else:
                     self._set("idle")   # the scheduled check stays quiet when offline
                 self._log(f"update check: {e}")
@@ -989,7 +999,7 @@ class Updater:
             except Exception as e:   # noqa: BLE001  never leave the state stuck on "checking"
                 with self.lock:
                     self.busy = False
-                self._set("error", error=f"检查更新失败：{e}")
+                self._set("error", error=tr("检查更新失败：{0}", e))
                 self._log(f"update check: {e!r}")
                 return
             with self.lock:
@@ -1064,7 +1074,7 @@ class Updater:
             except Exception as e:   # noqa: BLE001
                 with self.lock:
                     self.busy = False
-                self._set("error", error=f"更新失败：{e}", staged=None)
+                self._set("error", error=tr("更新失败：{0}", e), staged=None)
                 self._log(f"update {version}: {e!r}")
 
         threading.Thread(target=run, name="update-install", daemon=True).start()

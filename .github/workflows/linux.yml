@@ -82,6 +82,9 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
+      # What the repository keeps in step by hand: the protocol's constants, the plugin's version, hook/dist
+      - name: Consistency (tools/check.py)
+        run: uv run tools/check.py
       - name: System packages
         run: |
           sudo apt-get update

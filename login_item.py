@@ -12,6 +12,7 @@ from pathlib import Path
 
 import core
 from applog import log
+from i18n import tr
 
 LAUNCH_AGENT = Path.home() / "Library" / "LaunchAgents" / "dev.miqi.pet.plist"
 LINUX_AUTOSTART = Path.home() / ".config" / "autostart" / "miqipet.desktop"
@@ -83,7 +84,7 @@ def _login_command() -> list | str:
         return [sys.executable, "--background"]
     uv = shutil.which("uv")
     if uv is None:
-        return "找不到 uv，没法设置登录时启动"
+        return tr("找不到 uv，没法设置登录时启动")
     if sys.platform == "win32":
         uv = shutil.which("uvw") or uv   # the windowless launcher
     return [uv, "run", str(core.HERE / "app.py"), "--background"]
@@ -103,7 +104,7 @@ def _quoted(argv: list, quote: str) -> str:
 
 def _desktop_entry(argv: list) -> str:
     """A freedesktop .desktop file for argv, with the app's icon."""
-    return ("[Desktop Entry]\nType=Application\nName=MiqiPet\nComment=桌面宠物 / Desktop pet for coding agents\n"
+    return ("[Desktop Entry]\nType=Application\nName=MiqiPet\nComment=Desktop pet for coding agents\n"
             f"Exec={_quoted(argv, chr(34))}\nTryExec={argv[0]}\nIcon={core.BASE / 'assets' / 'app-icon-1024.png'}\n"
             "Terminal=false\nCategories=Utility;\nStartupWMClass=MiqiPet\n")
 
@@ -160,5 +161,5 @@ def set_login(on: bool) -> str | None:
         else:
             path.write_text(_desktop_entry(argv) + "X-GNOME-Autostart-enabled=true\n", encoding="utf-8")
     except OSError as e:
-        return f"写不进登录项：{e}"
+        return tr("写不进登录项：{0}", e)
     return None

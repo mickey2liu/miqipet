@@ -8,7 +8,7 @@ import { createScreen, playScene } from './screen.js';
 
 const $ = id => document.getElementById(id);
 const STEPS = 4;
-const HELLO = '嗨，我是 MiqiPet。你的 AI 编程工具在忙什么，看我就知道。';
+const HELLO = tr('嗨，我是 MiqiPet。你的 AI 编程工具在忙什么，看我就知道。');
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let ctx = null;          // {call, state, refresh, goto}
@@ -63,14 +63,17 @@ addEventListener('resize', fitOnboarding);
 function wordForPlatform() {
   const platform = ctx.state()?.platform;
   if (!platform || platform === 'darwin') return;
-  const home = platform === 'win32' ? '我住在任务栏右下角的托盘里（没看到就点开那个 ^）。' : '我住在系统托盘里（没有托盘的桌面，右键点我也有菜单）。';
+  const home = platform === 'win32' ? tr('我住在任务栏右下角的托盘里（没看到就点开那个 ^）。') : tr('我住在系统托盘里（没有托盘的桌面，右键点我也有菜单）。');
+  const tray = tr('托盘');
   const box = $('onboarding');
   if (box.dataset.worded) return;
   box.dataset.worded = '1';
   for (const el of box.querySelectorAll('.onb-desk__apple, .onb-desk__menubar > b, .onb-desk__menubar > span:not(.onb-spot):not(.mono)')) el.hidden = true;
   const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-    if (n.nodeValue.includes('菜单栏')) n.nodeValue = n.nodeValue.replace('我住在菜单栏。', home).replaceAll('菜单栏', '托盘');
+    // The words as the page shows them (already translated), whatever their capitals
+    n.nodeValue = n.nodeValue.replace(tr('我住在菜单栏。'), home)
+      .replace(new RegExp(tr('菜单栏'), 'gi'), found => (/^[A-Z]/.test(found) ? tray[0].toUpperCase() + tray.slice(1) : tray));
   }
 }
 
@@ -103,7 +106,7 @@ function go(n) {
     li.className = k === n ? 'now' : k <= reached ? 'done' : '';
   }
   $('onb-prev').style.visibility = n === 1 ? 'hidden' : 'visible';
-  $('onb-next').textContent = n === STEPS ? '▶ 开玩 GAME START' : '下一步 ›';
+  $('onb-next').textContent = n === STEPS ? tr('▶ 开玩 GAME START') : tr('下一步 ›');
   if (n > 1) ctx.call('onboarding', 'step', n);
   enter(n);
   fitOnboarding();
@@ -179,7 +182,7 @@ function renderCarts() {
   if (!list.length) {
     const p = document.createElement('p');
     p.className = 'note';
-    p.textContent = '工具接入的组件没找到，请重新安装 MiqiPet。';
+    p.textContent = tr('工具接入的组件没找到，请重新安装 MiqiPet。');
     box.append(p);
   }
   for (const a of list.filter(x => x.installed)) box.append(cart(a));
@@ -187,11 +190,11 @@ function renderCarts() {
   if (absent.length) {
     const p = document.createElement('p');
     p.className = 'onb-carts__absent';
-    p.textContent = `没有安装：${absent.map(x => x.name).join('、')}`;
+    p.textContent = tr('没有安装：{0}', absent.map(x => x.name).join(tr('、')));
     box.append(p);
   }
   const n = list.filter(linked).length;
-  $('onb-link-count').textContent = list.length ? `已接入 ${n} 个工具` : '没有检测到工具';
+  $('onb-link-count').textContent = list.length ? tr('已接入 {0} 个工具', n) : tr('没有检测到工具');
   fitOnboarding();
 }
 
@@ -208,9 +211,9 @@ function cart(a) {
   name.textContent = a.name;
   const sub = document.createElement('span');
   sub.className = 'onb-cart__sub';
-  sub.textContent = linked(a) ? `已接入${a.id === 'deepseek' && a.hooked?.detail ? ' ' + a.hooked.detail : ''}`   // other details are paths: not for the user
-    : canLink(a) ? (a.hooked?.state === 'elsewhere' ? '检测到 · 接的是别处，点一下改好' : '检测到 · 还没接入')
-      : a.installed ? '检测到' : '没有安装';
+  sub.textContent = linked(a) ? tr('已接入{0}', a.id === 'deepseek' && a.hooked?.detail ? ' ' + a.hooked.detail : '')   // other details are paths: not for the user
+    : canLink(a) ? (a.hooked?.state === 'elsewhere' ? tr('检测到 · 接的是别处，点一下改好') : tr('检测到 · 还没接入'))
+      : a.installed ? tr('检测到') : tr('没有安装');
   const head = document.createElement('div');
   head.className = 'onb-cart__head';
   head.append(name, sub);
@@ -232,14 +235,14 @@ function cart(a) {
   } else if (canLink(a)) {
     const btn = document.createElement('button');
     btn.className = 'btn btn--primary btn--small';
-    btn.textContent = '接入';
+    btn.textContent = tr('接入');
     btn.addEventListener('click', () => link([a]));
     el.append(btn);
   } else if (a.installed && a.url) {   // DeepSeek's desktop app: the address is pasted into its plugin manager
     const btn = document.createElement('button');
     btn.className = 'btn btn--small';
-    btn.textContent = '复制地址';
-    btn.addEventListener('click', async () => { await ctx.call('copy', a.url); btn.textContent = '已复制'; });
+    btn.textContent = tr('复制地址');
+    btn.addEventListener('click', async () => { await ctx.call('copy', a.url); btn.textContent = tr('已复制'); });
     el.append(btn);
   }
   return el;
@@ -252,7 +255,7 @@ async function link(list) {
     const el = document.querySelector(`.onb-cart[data-id="${a.id}"]`);
     el?.classList.add('is-busy');
     const btn = el?.querySelector('button');
-    if (btn) { btn.disabled = true; btn.textContent = '接入中…'; }
+    if (btn) { btn.disabled = true; btn.textContent = tr('接入中…'); }
     const action = (a.actions || []).includes('install') ? 'install' : 'update';
     let reply;
     try { reply = await ctx.call('agent_do', a.id, action); } catch (e) { reply = { ok: false }; }
@@ -261,7 +264,7 @@ async function link(list) {
       linking = false;
       renderCarts();
       const again = document.querySelector(`.onb-cart[data-id="${a.id}"] .onb-cart__sub`);
-      if (again) { again.textContent = '没接上：到「工具接入」页看输出'; again.classList.add('bad'); }
+      if (again) { again.textContent = tr('没接上：到「工具接入」页看输出'); again.classList.add('bad'); }
       return;
     }
     renderCarts();
@@ -331,7 +334,7 @@ function drawWires() {
 // the desktop pet does (pet.js), in the theme's own colour from screen.alert().
 
 function line(state, extra = {}) {
-  return JSON.stringify({ state, session: 'onb', name: 'miqipet', title: '新手引导', src: 'CC', ...extra });
+  return JSON.stringify({ state, session: 'onb', name: 'miqipet', title: tr('新手引导'), src: 'CC', ...extra });
 }
 
 async function stage3() {
@@ -403,7 +406,7 @@ function renderShelf() {
     name.textContent = s.name;
     const tag = document.createElement('span');
     tag.className = 'onb-tape__tag ok';
-    tag.textContent = s.id === current ? '正在用' : '';
+    tag.textContent = s.id === current ? tr('正在用') : '';
     el.append(thumb, name, tag);
     el.addEventListener('click', () => { picked = s.id; renderShelf(); });
     box.append(el);
@@ -422,7 +425,7 @@ function showPick() {
   if (pickScreen) pickScreen.theme(s.themeId);
   const btn = $('onb-pick-use');
   btn.disabled = pickBusy || current;
-  btn.textContent = current ? '正在用这个' : '用这个样式';
+  btn.textContent = current ? tr('正在用这个') : tr('用这个样式');
   $('onb-pick-result').textContent = '';
 }
 
@@ -435,7 +438,7 @@ $('onb-pick-use').addEventListener('click', async () => {
   pickBusy = false;
   await ctx.refresh();
   renderShelf();
-  out.textContent = r?.ok ? '换好了，看看桌面上的宠物' : (r?.explain || '没换成');
+  out.textContent = r?.ok ? tr('换好了，看看桌面上的宠物') : (r?.explain || tr('没换成'));
   out.className = `result ${r?.ok ? 'ok' : 'bad'}`;
 });
 

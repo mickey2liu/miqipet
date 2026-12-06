@@ -30,6 +30,14 @@ uv run app.py
 uv run tools/build.py --verify
 ```
 
+hook、daemon、固件和 app 之间的行协议定义在 [hook/protocol.json](hook/protocol.json)，各端各自实现。改了协议、插件版本或 daemon 的依赖后跑一遍一致性检查（CI 也会跑）：
+
+```bash
+uv run tools/check.py
+```
+
+界面有中文和英文两种语言。代码里的界面文字写中文，并放进 `tr()`：Python 里是 `tr("…")`（带值写成 `tr("已切到 {0}", name)`，不要用 f-string），页面脚本里是 `tr('…')`；页面的静态标记不用处理。加了或改了界面文字，要在 [web/locales/en.js](web/locales/en.js) 里补上英文，`tools/check.py` 会指出缺了哪些。要加一种语言，照着 `en.js` 再写一份词典。
+
 仓库没有自动化测试，提交前请自己手动试一遍改到的功能。
 
 ## 打包

@@ -8,7 +8,6 @@
 | `menubar.svg` | Menu bar glyph source (18x18 viewBox, single colour, visor cut out as a hole); `tools/icons.py` renders it. |
 | `menubar.png`, `menubar@2x.png` | Menu bar icon (black, used as a macOS template image). |
 | `menubar-waiting*.png`, `menubar-error*.png` | Menu bar icon tinted for the waiting / error states. |
-| `styles.pub` | Ed25519 public key that verifies style packages signed by `tools/package.py`. The app does not load style packages; the key stays with the packaging tool. |
 | `release.pub` | Ed25519 public key the app uses to verify `.sig` update signatures (see `updater.py`). |
 
 ## Regenerating

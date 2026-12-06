@@ -35,6 +35,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from i18n import tr
 
 # TERM_PROGRAM → bundle id, for hooks that ran without __CFBundleIdentifier (a tmux pane has the
 # server's environment, a login shell started by launchd has none)
@@ -257,18 +258,18 @@ def _tmux(pane, sock) -> tuple | str:
     pane, sock = str(pane or ""), _socket(sock)
     exe = next((p for p in TMUX_PATHS if Path(p).exists()), None) or shutil.which("tmux")
     if not re.fullmatch(r"%[0-9]{1,6}", pane) or sock is None or exe is None:
-        return "会话在 tmux 里，但找不到那个 tmux"
+        return tr("会话在 tmux 里，但找不到那个 tmux")
     base = [exe, "-S", sock]
     session = (_output(base + ["display-message", "-p", "-t", pane, "#{session_id}"]) or "").strip()
     if not session:
-        return "会话所在的 tmux 窗格已经不在了"
+        return tr("会话所在的 tmux 窗格已经不在了")
     clients = []
     for row in (_output(base + ["list-clients", "-F", "#{client_activity}\t#{client_pid}\t#{client_tty}\t#{session_id}"]) or "").splitlines():
         parts = row.split("\t")
         if len(parts) == 4 and parts[0].isdigit() and parts[1].isdigit():
             clients.append((parts[3] == session, int(parts[0]), int(parts[1]), parts[2]))
     if not clients:
-        return "会话所在的 tmux 没有连着的终端（tmux attach 后再试）"
+        return tr("会话所在的 tmux 没有连着的终端（tmux attach 后再试）")
     on_session, _, pid, tty = max(clients)
     if not on_session:
         _run(base + ["switch-client", "-c", tty, "-t", pane])
@@ -369,19 +370,19 @@ def _window(app, hints: list, precise: bool) -> str | None:
     _activate(app)
     if mac_windows.window_count(pid) < 2:
         return None   # one window: the app in front is the window
-    name = str(app.localizedName() or "终端")
+    name = str(app.localizedName() or tr("终端"))
     if precise:
-        return Note(f"已切到 {name}；「精确跳到窗口」还没有权限：系统设置 › 隐私与安全性 › 辅助功能 里打开 MiqiPet")
+        return Note(tr("已切到 {0}；「精确跳到窗口」还没有权限：系统设置 › 隐私与安全性 › 辅助功能 里打开 MiqiPet", name))
     if _hinted:
         return None
     _hinted = True
-    return Note(f"已切到 {name}；要直接跳到会话所在的窗口，在 设置 › 宠物 里打开「精确跳到窗口」")
+    return Note(tr("已切到 {0}；要直接跳到会话所在的窗口，在 设置 › 宠物 里打开「精确跳到窗口」", name))
 
 
 def describe(x: dict) -> str:
     """Where the session is, for the menu: the app's name, or the terminal's."""
     term = str(x.get("term") or "")
-    names = {TERMINAL: "终端", ITERM: "iTerm2", "com.microsoft.VSCode": "VS Code",
+    names = {TERMINAL: tr("终端"), ITERM: "iTerm2", "com.microsoft.VSCode": "VS Code",
              "com.todesktop.230313mzl4w4u92": "Cursor", "com.exafunction.windsurf": "Windsurf", "dev.zed.Zed": "Zed",
              "com.google.antigravity": "Antigravity", HERDR: "Herdr",
              WEZTERM: "WezTerm", "com.mitchellh.ghostty": "Ghostty", "dev.warp.Warp-Stable": "Warp",
@@ -408,12 +409,12 @@ def jump(x: dict, hints: list | None = None, precise: bool = False) -> str | Non
     last step use them (Accessibility). None when done; a Note when the app came forward but not
     the exact window; else a Chinese explanation for the user."""
     if not isinstance(x, dict):
-        return "这个会话的插件太旧，不知道它在哪个终端里（更新 MiqiPet 插件后重开会话）"
+        return tr("这个会话的插件太旧，不知道它在哪个终端里（更新 MiqiPet 插件后重开会话）")
     if sys.platform.startswith("linux"):
         import desktop_linux
         return desktop_linux.jump(x)   # the window of the first process up the CLI's tree that has one (X11)
     if sys.platform != "darwin":
-        return "跳到终端暂时只支持 macOS 和 Linux"
+        return tr("跳到终端暂时只支持 macOS 和 Linux")
     term = str(x.get("term") or "")
     bundle = _bundle(term if "." in term else TERM_BUNDLES.get(term))
     raw_cwd = str(x.get("cwd") or "")
@@ -467,12 +468,12 @@ def jump(x: dict, hints: list | None = None, precise: bool = False) -> str | Non
     if app is not None:
         return _window(app, hints, precise)
     if tmux:
-        return "会话在 tmux 里，找不到连着它的终端窗口"
+        return tr("会话在 tmux 里，找不到连着它的终端窗口")
     if term == "tmux":
-        return "会话在 tmux 里，MiqiPet 不知道是哪个终端窗口（更新 MiqiPet 插件后重开会话）"
+        return tr("会话在 tmux 里，MiqiPet 不知道是哪个终端窗口（更新 MiqiPet 插件后重开会话）")
     if not bundle:
-        return "不知道这个会话在哪个终端里" + (f"（{term}）" if term else "")
+        return tr("不知道这个会话在哪个终端里") + (tr("（{0}）", term) if term else "")
     if not _running(bundle):
-        return f"会话所在的 {describe(x) or bundle} 已经不在运行了"
+        return tr("会话所在的 {0} 已经不在运行了", describe(x) or bundle)
     error = _run(["open", "-b", bundle])
-    return None if error is None else f"打不开 {describe(x) or bundle}：{error}"
+    return None if error is None else tr("打不开 {0}：{1}", describe(x) or bundle, error)
