@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.9"
-# dependencies = []
+# dependencies = ["pyflakes>=3.2"]
 # ///
 """Checks the things this repository keeps in step by hand. Reads files only: no build, no network.
 
@@ -16,13 +16,16 @@ What is checked:
              (daemon.py, hook.py, core.py, the adapters), and the adapters' copies of the code that finds
              the daemon, which must be the same code.
   versions   the plugin's version is the same in every manifest; hook/dist/ holds exactly one packed
-             DeepSeek plugin, of the version in its package.json, with the scripts as they are now.
+             DeepSeek plugin, of the version in its package.json, with its files as they are now.
   deps       pyproject.toml lists everything hook/plugin/scripts/daemon.py's script header lists (the
              packaged app runs the daemon in its own process).
   i18n       the interface's text is Chinese in the code and translated by tables (web/locales/*.js):
              every Chinese string of the app's Python and of the pages' scripts is the text of a tr() or
              N_() call, and every table translates every text (those, the pages' markup, the styles'
              names, the update scripts' failure reasons) with the same {0} {1}… and nothing else.
+
+  source     hook.py and daemon.py parse as Python 3.9 (the hooks run on the python3 the system ships),
+             and pyflakes finds nothing in the app, the plugin's scripts and the tools.
 
     check.py --texts               print every text to translate, one JSON string per line
 """
@@ -104,12 +107,12 @@ def strip_types(source: str) -> str:
 
 
 def shared_code(path: Path) -> str:
-    """From the portfile comment to the end of spawnDaemon(): the code every adapter carries a copy of."""
+    """From the portfile comment to the end of endpoint(): the code every adapter carries a copy of."""
     source = text(path)
-    start = source.find("// The daemon's portfile:")
-    end = source.find("\n}\n", source.find("function spawnDaemon("))
+    start = source.find("// The daemon's portfile")
+    end = source.find("\n}\n", source.find("function endpoint("))
     if start < 0 or end < 0:
-        fail("protocol", f"{rel(path)}: cannot find the code that locates the daemon (portfile comment .. spawnDaemon)")
+        fail("protocol", f"{rel(path)}: cannot find the code that locates the daemon (portfile comment .. endpoint)")
         return ""
     return strip_types(source[start:end])
 
@@ -124,6 +127,7 @@ def check_protocol() -> None:
     for path in (daemon, core):
         same(check, "PROTOCOL", path, constant(path, r"^PROTOCOL = (\d+)"), spec["version"])
     same(check, "LINE_MAX", ino, constant(ino, r"^#define LINE_MAX (\d+)"), spec["framing"]["line_max_bytes"])
+    same(check, "MAX_DEPTH", daemon, constant(daemon, r"^MAX_DEPTH = (\d+)"), spec["framing"]["nesting_max"])
 
     # states: the firmware reads exactly these; writers send a subset; the app names every one
     same(check, "the states", ino, set(re.findall(r'strcmp\(s, "(\w+)"\)\)\s+return MOOD_', text(ino))), states)
@@ -146,11 +150,11 @@ def check_protocol() -> None:
         fail(check, f"hook.py and the adapters send the sources {sorted(writers)}, hook/protocol.json lists {sorted(sources)}")
     same(check, "the sources", ROOT / "agents.py", set(re.findall(r'"src": "([A-Z]{2})"', text(ROOT / "agents.py"))), sources)
 
-    # portfiles: the same two names everywhere
+    # the portfile: the same name everywhere
     for path in (daemon, hook, core, *ADAPTERS):
-        for name in (spec["portfiles"]["current"], spec["portfiles"]["legacy"]):
-            if f'"{name}"' not in text(path):
-                fail(check, f"{rel(path)} does not name the portfile {name!r}")
+        name = spec["portfiles"]["current"]
+        if f'"{name}"' not in text(path):
+            fail(check, f"{rel(path)} does not name the portfile {name!r}")
 
     codes = {path: shared_code(path) for path in ADAPTERS}
     first = ADAPTERS[0]
@@ -199,9 +203,7 @@ def check_versions() -> None:
         fail(check, f"hook/dist/ holds {packed}, expected only {wanted} (cd hook/plugin/adapters/dsh && node pack.mjs)")
         return
     current = {"package/index.js": DSH / "index.js", "package/package.json": DSH / "package.json",
-               "package/cordis.patch.yml": DSH / "cordis.patch.yml",
-               "package/scripts/hook.py": PLUGIN / "scripts" / "hook.py",
-               "package/scripts/daemon.py": PLUGIN / "scripts" / "daemon.py"}
+               "package/cordis.patch.yml": DSH / "cordis.patch.yml"}
     with tarfile.open(fileobj=io.BytesIO((HOOK / "dist" / wanted).read_bytes())) as tar:
         inside = {m.name: tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()}
     for name, path in current.items():
@@ -227,6 +229,25 @@ def check_deps() -> None:
     missing = sorted(needs - has)
     if missing:
         fail("deps", f"pyproject.toml lacks {missing}, which {rel(daemon)} needs")
+
+
+# ── source ───────────────────────────────────────────────────────
+
+def check_source() -> None:
+    check = "source"
+    for path in (PLUGIN / "scripts" / "hook.py", PLUGIN / "scripts" / "daemon.py"):
+        try:
+            ast.parse(text(path), filename=str(path), feature_version=(3, 9))
+        except SyntaxError as e:
+            fail(check, f"{rel(path)}:{e.lineno} is not Python 3.9: {e.msg}")
+    from pyflakes import api, reporter
+    out = io.StringIO()
+    files = sorted([*ROOT.glob("*.py"), *(PLUGIN / "scripts").glob("*.py"), *(HOOK / "tools").glob("*.py"),
+                    *(ROOT / "tools").rglob("*.py")])
+    for path in files:
+        api.check(text(path), rel(path), reporter.Reporter(out, out))
+    for line in out.getvalue().splitlines():
+        fail(check, f"pyflakes: {line}")
 
 
 # ── i18n ─────────────────────────────────────────────────────────
@@ -404,13 +425,13 @@ def main() -> None:
     if args.texts:
         print("\n".join(json.dumps(words, ensure_ascii=False) for words in all_texts()))
         return
-    for check in (check_protocol, check_versions, check_deps, check_i18n):
+    for check in (check_protocol, check_versions, check_deps, check_source, check_i18n):
         check()
     if problems:
         print("\n".join(problems))
         sys.exit(1)
     print(f"ok: protocol {json.loads(text(HOOK / 'protocol.json'))['version']}, plugin {next(iter(plugin_versions().values()))}, "
-          f"hook/dist, the daemon's dependencies and the translations are in step")
+          f"hook/dist, the daemon's dependencies, the sources and the translations are in step")
 
 
 if __name__ == "__main__":

@@ -9,7 +9,6 @@ import time
 
 import webview
 
-from appdefs import PET_QUEUE_MAX
 from applog import log
 import desktop
 from i18n import page_query, tr
@@ -66,10 +65,10 @@ class DeckMixin:
         return None, "off"
 
     def displays_state(self) -> dict:
-        """Current displays and deck status, for the settings window."""
+        """Current displays and deck status, for the settings window. Only reads: last_displays and
+        last_display_sig are what _handle_screens_changed compares the displays against, and the
+        settings page asks every few seconds."""
         displays = list_displays()
-        self.last_displays = displays
-        self.last_display_sig = display_signature(displays)
         target, reason = self.desired_deck_display(displays)
         return {
             "displays": displays,
@@ -318,17 +317,15 @@ class DeckMixin:
         deck = self.deck
         if deck is None:
             return
-        with self.deck_queue_lock:
-            self.deck_is_ready = True
-            queued, self.deck_queue = self.deck_queue, []
+        # Lines from before this point reach the page through the snapshot (they all went through
+        # Alerts first); a line racing in now is folded in again by hydrate(), which sets the counters
+        self.deck_is_ready = True
         self.push_deck_mode()
         self.push_deck_meta()
         self.push_approvals()
         snap = self.alerts.snapshot()
         try:
             deck.run_js(f"window.clawdDeck && clawdDeck.hydrate({json.dumps(snap, ensure_ascii=False)})")
-            for line in queued:
-                deck.run_js(f"window.clawdDeck && clawdDeck.feed({json.dumps(line, ensure_ascii=False)})")
             if not self.deck_visible:
                 deck.run_js("window.clawdDeck && clawdDeck.setPaused(true)")
         except Exception as e:   # noqa: BLE001
@@ -338,10 +335,8 @@ class DeckMixin:
     def to_deck(self, line: str) -> None:
         if self.deck is None:
             return
-        with self.deck_queue_lock:
-            if not self.deck_is_ready:
-                self.deck_queue = (self.deck_queue + [line])[-PET_QUEUE_MAX:]
-                return
+        if not self.deck_is_ready:
+            return
         try:
             self.deck.run_js(f"window.clawdDeck && clawdDeck.feed({json.dumps(line, ensure_ascii=False)})")
         except Exception as e:   # noqa: BLE001

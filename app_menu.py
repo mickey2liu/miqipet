@@ -4,12 +4,12 @@ A mixin of app.DesktopApp: the methods use the state its __init__ sets up."""
 
 import json
 import sys
+import threading
 
 from appdefs import MAX_MENU_SESSIONS, STATE_TEXT
 from applog import log
-import hardware
 from login_item import login_enabled, set_login
-from screens import list_displays
+from screens import list_displays, resolve_deck_display
 from i18n import tr
 
 
@@ -33,7 +33,7 @@ class MenuMixin:
             *self.session_menu(),
             None,
             {"label": tr("显示桌面宠物"), "checked": p["show"], "action": ("pref", "show", not p["show"])},
-            {"label": tr("显示副屏看板"), "checked": p["deck_show"] or self.deck_visible,
+            {"label": tr("显示副屏看板"), "checked": self.deck_visible,
              "action": ("deck_toggle",)},
             {"label": tr("副屏看板"), "submenu": self.deck_menu()},
             {"label": tr("等你或出错时通知"), "checked": p["notify"], "action": ("pref", "notify", not p["notify"])},
@@ -51,8 +51,6 @@ class MenuMixin:
             None,
             {"label": tr("样式"), "submenu": self.style_menu()},
             {"label": tr("设置…"), "action": ("settings",)},
-            *(([{"label": line, "disabled": True}] if (line := hardware.menu_line()) else [])
-              + [{"label": "Buddy…", "action": ("settings", "device")}] if hardware.enabled() else []),
             None,
             *self.update_menu(),
             {"label": tr("登录时启动"), "checked": login_enabled(), "action": ("login", not login_enabled())},
@@ -85,9 +83,17 @@ class MenuMixin:
 
     def approvals_changed(self) -> None:
         """The permission requests waiting for an answer changed (approvals.py): the menu, the pet
-        and the Command Deck all show them."""
+        and the Command Deck all show them. Reached from any thread, the GUI thread included: the
+        menu opening (its listing sweeps the requests whose hook is gone) and the system asking the
+        app to quit. run_js waits for the GUI thread to run the script, so on that thread it would
+        wait for itself: the pages are told from another one."""
         self.refresh_menu()
-        self.push_approvals()
+        if self.quitting:
+            return   # the windows are closing
+        if threading.current_thread() is threading.main_thread():
+            threading.Thread(target=self.push_approvals, name="approvals-push", daemon=True).start()
+        else:
+            self.push_approvals()
 
     def push_approvals(self) -> None:
         """What waits for an answer, to the pet (clawd.approvals: a bar along its bottom, 允许 / 拒绝)
@@ -168,7 +174,6 @@ class MenuMixin:
     def deck_menu(self) -> list:
         p = self.prefs
         displays = list_displays()
-        self.last_displays = displays
         has_sec = any(not d.get("primary") for d in displays)
         items = []
         if not has_sec:
@@ -204,8 +209,13 @@ class MenuMixin:
         if kind == "pref":
             self.set_pref(action[1], action[2])
         elif kind == "deck_toggle":
-            if self.deck_preview or self.deck_visible or self.prefs["deck_show"]:
+            if self.deck_preview or self.deck_visible:
                 self.dismiss_deck()
+            elif resolve_deck_display(list_displays(), self.prefs["deck_screen"]) is None:
+                # 目标屏幕没接（比如只有一块屏）：开着 deck_show 也只是干等，点了看不到任何东西，改成在主屏临时预览
+                if self.prefs["deck_show"]:
+                    self.set_pref("deck_show", False)
+                self.set_deck_preview(True)
             else:
                 self.set_pref("deck_show", True)
         elif kind == "deck_preview":

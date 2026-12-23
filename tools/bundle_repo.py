@@ -131,7 +131,7 @@ def main() -> None:
     hook_sh = out / "plugin" / "scripts" / "hook.sh"
     if hook_sh.exists() and not os.access(hook_sh, os.X_OK):
         hook_sh.chmod(hook_sh.stat().st_mode | 0o111)
-    stamp = {"repo": str(APP), "commit": git_commit(APP), "plugin_version": plugin_version(repo), "files": count}
+    stamp = {"commit": git_commit(APP), "plugin_version": plugin_version(repo), "files": count}   # no paths: it ships in the app
     (out / ".stamp").write_text(json.dumps(stamp, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"{count} files -> {out}")
     print(f"  commit {stamp['commit']}, plugin {stamp['plugin_version']}")

@@ -1,22 +1,14 @@
 // MiqiPet plugin for DeepSeek Harness — pushes states straight to the daemon
 // over TCP from inside the host. Unlike the hooks-dsh.json bridge it sees
 // approvals, questions and errors, and it ignores the sessions dsh restores at
-// startup. hook.py is only used to autostart the daemon.
+// startup.
 
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { connect } from "node:net";
-import { homedir, tmpdir, userInfo } from "node:os";
-import { basename, delimiter, dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { homedir, userInfo } from "node:os";
+import { basename, dirname, join } from "node:path";
 
-const HERE = dirname(realpathSync(fileURLToPath(import.meta.url)));
-// Packed tarballs carry their own copy; a linked checkout uses the repo's
-const HOOK_PY = [join(HERE, "scripts", "hook.py"), join(HERE, "..", "..", "scripts", "hook.py")].find(existsSync);
-// The desktop app starts from Finder with a bare PATH, so uv must be findable
-const PATH = [process.env.PATH, join(homedir(), ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin"]
-  .filter(Boolean).join(delimiter);
 // Approvals answered by policy return at once; only a real wait shows on screen
 const WAIT_DELAY_MS = 400;
 
@@ -37,12 +29,10 @@ function identity(agent) {
   return { ...fields, session: sha1(root).slice(0, 8), agent: sha1(header.id).slice(0, 6) };
 }
 
-// The daemon's portfile: <config dir>/daemon.port (line 1 the port, line 2 a token every line
-// carries), else <tempdir>/miqipet.port (the port alone) from a daemon before it. Same rules as
-// hook.py: MIQIPET_CONFIG names config.json, else ~/.miqipet of the account (not $HOME, which a
-// sandbox can replace).
-const LEGACY_PORTFILE = join(tmpdir(), "miqipet.port");
-const LOGFILE = join(tmpdir(), "miqipet-daemon.log");
+// The daemon's portfile, <config dir>/daemon.port: line 1 the port, line 2 the token every line
+// carries. Same rules as hook.py: MIQIPET_CONFIG names config.json, else ~/.miqipet of the account
+// (not $HOME, which a sandbox can replace). The desktop app starts the daemon: with no app running
+// there is no portfile and nothing is sent.
 
 function configFile() {
   if (process.env.MIQIPET_CONFIG) return process.env.MIQIPET_CONFIG;
@@ -56,76 +46,25 @@ function configFile() {
 }
 
 function endpoint() {
-  for (const file of [join(dirname(configFile()), "daemon.port"), LEGACY_PORTFILE]) {
-    let lines;
-    try {
-      lines = readFileSync(file, "utf8").split(/\r?\n/);
-    } catch {
-      continue;
-    }
-    const port = Number(lines[0].trim());
-    if (Number.isInteger(port) && port > 0 && port < 65536) return { port, token: (lines[1] ?? "").trim() || undefined };
-  }
-  return null;
-}
-
-// config.json's daemon_argv: how the packaged desktop app starts the daemon (no uv needed). Only
-// used when argv[0] is a file that exists, like hook.py does.
-function daemonArgv() {
+  let lines;
   try {
-    const argv = JSON.parse(readFileSync(configFile(), "utf8")).daemon_argv;
-    if (Array.isArray(argv) && argv.length > 0 && argv.every((a) => typeof a === "string") && statSync(argv[0]).isFile()) return argv;
-  } catch {}
-  return null;
-}
-
-function spawnDaemon(argv) {
-  let out = "ignore";
-  try {
-    out = openSync(LOGFILE, "a");
-  } catch {}
-  const child = spawn(argv[0], argv.slice(1), { stdio: ["ignore", out, out], detached: true, windowsHide: true });
-  child.on("error", () => {}); // a missing executable must never break the agent
-  child.unref();
-  if (typeof out === "number") closeSync(out);
-}
-
-// Start the daemon the desktop app's way when it said how, unless one already answers
-function startConfiguredDaemon() {
-  const argv = daemonArgv();
-  if (!argv) return false;
-  const at = endpoint();
-  if (!at) {
-    spawnDaemon(argv);
-    return true;
+    lines = readFileSync(join(dirname(configFile()), "daemon.port"), "utf8").split(/\r?\n/);
+  } catch {
+    return null;
   }
-  const probe = connect(at.port, "127.0.0.1");
-  probe.setTimeout(300, () => probe.destroy(new Error("timeout")));
-  probe.on("connect", () => probe.destroy());
-  probe.on("error", () => spawnDaemon(argv));
-  return true;
+  const port = Number(lines[0].trim());
+  const token = (lines[1] ?? "").trim();
+  return Number.isInteger(port) && port > 0 && port < 65536 && token ? { port, token } : null;
 }
 
 function send(agent, state, event, extra = {}) {
   const at = endpoint();
-  if (!at) return; // daemon still warming up; next event will catch up
+  if (!at) return; // no daemon: the desktop app is not running
   const socket = connect(at.port, "127.0.0.1");
   socket.on("error", () => {}); // daemon not responding; silently drop
   socket.setTimeout(300, () => socket.destroy());
   // The daemon checks the token and takes it off before anything is forwarded
-  socket.end(JSON.stringify({ state, event, tool: "", ...identity(agent), ...extra, ...(at.token ? { token: at.token } : {}) }) + "\n");
-}
-
-function startDaemon() {
-  if (startConfiguredDaemon() || !HOOK_PY) return;
-  const child = spawn("uv", ["run", HOOK_PY], {
-    stdio: ["pipe", "ignore", "ignore"], detached: true, windowsHide: true, env: { ...process.env, PATH },
-  });
-  child.on("error", () => {}); // uv missing must never break the agent
-  child.stdin.on("error", () => {});
-  // source=compact: probe/spawn only, no state of its own
-  child.stdin.end(JSON.stringify({ hook_event_name: "SessionStart", source: "compact" }));
-  child.unref();
+  socket.end(JSON.stringify({ state, event, tool: "", ...identity(agent), ...extra, token: at.token }) + "\n");
 }
 
 export function apply(ctx) {
@@ -177,5 +116,4 @@ export function apply(ctx) {
     roots.delete(agent.session.header.id);
   });
 
-  startDaemon();
 }

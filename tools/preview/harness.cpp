@@ -1,38 +1,31 @@
-// Runs the real firmware sketch on the host: real setup()/loop()/handleLine(), real Adafruit GFX,
-// U8g2 and ArduinoJson, a virtual clock instead of time and a scene file instead of the serial port.
+// Runs the sketch (the pet's screen) on the host: its setup()/loop()/handleLine(), real Adafruit GFX,
+// U8g2 and ArduinoJson, a virtual clock instead of time and a scene file as its input.
 // Render time costs no virtual time, so identical input gives identical frames.
 //
 //   harness --scene FILE [--hashes FILE] [--frames FILE] [--report FILE] [--trace FILE] [--timing FILE]
-//           [--nvs key=value]... [--echo]
+//           [--theme ID] [--echo]
 //   harness --themes     prints the compiled theme table as JSON
 //
 //   --trace   one line per recorded frame: <ms> <theme id> <currentPage> <slideTo> <slideStartMs> <pageCount> <sessions>
 //   --timing  host CPU time per recorded frame, from the start of loop() to the push, split into
-//             normal and page-change frames, as JSON. A proxy for comparing themes, not device time:
+//             normal and page-change frames, as JSON. A proxy for comparing themes, not real time:
 //             it includes the ticks before render() in the same loop (see "ticks" for their cost).
 //
 // A scene is NDJSON. Lines without "t" are metadata and ignored here:
-//   {"t":ms,"send":{...}}   one line to the sketch's serial port, the object re-serialized as is
+//   {"t":ms,"send":{...}}   one line to the sketch, the object re-serialized as is
 //   {"t":ms,"raw":"text"}   same, verbatim, for malformed input
 //   {"t":ms,"record":bool}  frames are always rendered; this says whether they are logged (default on)
 //   {"t":ms,"end":true}     stop; defaults to one second after the last line
 #include <Arduino.h>
-#include <SPI.h>
-#include <Preferences.h>
 
 #include <time.h>
 
-#include <map>
 #include <string>
 #include <vector>
 
 unsigned long g_host_ms = 0;
 HostSerial Serial;
-HostSPI SPI;
-int g_host_rotation = -1;
-int g_host_blk_pin = -1, g_host_blk_duty = -2, g_host_blk_bits = 0;
-std::map<std::string, uint8_t> g_host_nvs;
-int g_host_nvs_writes = 0;
+static int g_theme = 0;   // --theme: the theme the scene plays in; 0 leaves the first one
 
 static FILE* g_hashes = nullptr;
 static FILE* g_frames = nullptr;
@@ -63,7 +56,7 @@ struct TimeBucket {
 static TimeBucket g_normal, g_transition, g_ticks;
 
 void host_frame(const uint16_t* buf, int w, int h) { frameHook(buf, w, h); }
-// theme.h's host hook: the previews don't care where the creatures are (the desktop pet does)
+// theme.h's hook: the previews don't care where the creatures are (the desktop pet does)
 void hostCreature(const char*, uint8_t, unsigned long, int16_t, int16_t, int16_t, int16_t) {}
 
 #include "miqipet.ino"
@@ -102,7 +95,7 @@ static void frameHook(const uint16_t* buf, int w, int h) {
 
 struct Event {
   unsigned long t;
-  std::string text;   // goes to serial when not empty
+  std::string text;   // goes to the sketch when not empty
   int record;         // -1 = leave alone
 };
 
@@ -152,6 +145,12 @@ static bool readScene(const char* path, std::vector<Event>& events, unsigned lon
 
 static void runScene(const std::vector<Event>& events, unsigned long endMs) {
   setup();
+#ifdef HOST_HAS_THEMES
+  if (g_theme) {
+    const Theme* t = findTheme(g_theme);
+    if (t && t != T) useTheme(t, millis());
+  }
+#endif
   size_t next = 0;
   while (g_host_ms < endMs) {
     while (next < events.size() && events[next].t <= g_host_ms) {
@@ -189,18 +188,11 @@ static void writeReport(const char* path) {
   if (!f) return;
   fprintf(f, "{\"rendered\":%ld,\"recorded\":%ld,\"slide_frames\":%ld,\"sessions\":%d,", g_rendered, g_recorded,
           g_slides, sessionCount);
-  fprintf(f, "\"serial_tx\":%zu,\"rotation\":%d,\"blk_pin\":%d,\"blk_duty\":%d,\"blk_bits\":%d,", Serial.txBytes,
-          g_host_rotation, g_host_blk_pin, g_host_blk_duty, g_host_blk_bits);
+  fprintf(f, "\"serial_tx\":%zu", Serial.txBytes);
 #ifdef HOST_HAS_THEMES
-  fprintf(f, "\"theme\":%d,", T->id);
+  fprintf(f, ",\"theme\":%d", T->id);
 #endif
-  fprintf(f, "\"nvs_writes\":%d,\"nvs\":{", g_host_nvs_writes);
-  bool first = true;
-  for (const auto& kv : g_host_nvs) {
-    fprintf(f, "%s\"%s\":%d", first ? "" : ",", kv.first.c_str(), kv.second);
-    first = false;
-  }
-  fprintf(f, "}}\n");
+  fprintf(f, "}\n");
   fclose(f);
 }
 
@@ -211,14 +203,14 @@ static void dumpColors(const char* key, const uint16_t* c, size_t n) {
   printf("],");
 }
 
-// The one list of themes: render.py takes names, taglines and colours from the compiled firmware
+// The one list of themes: render.py takes names, taglines and colours from the compiled sketch
 static void dumpThemes() {
   printf("[");
   bool first = true;
   for (const Theme* t : THEMES) {
     const Palette& p = t->pal;
-    printf("%s{\"id\":%u,\"key\":\"%s\",\"name\":\"%s\",\"tagline\":\"%s\",\"glow\":\"#%06x\",\"min_fw\":%u,",
-           first ? "" : ",", t->id, t->key, t->name, t->tagline, (unsigned)t->glow, t->minFw);
+    printf("%s{\"id\":%u,\"key\":\"%s\",\"name\":\"%s\",\"tagline\":\"%s\",\"glow\":\"#%06x\",",
+           first ? "" : ",", t->id, t->key, t->name, t->tagline, (unsigned)t->glow);
     first = false;
     printf("\"per_page\":%u,\"page_ms\":%u,\"preview\":{", t->perPage, t->pageMs);
     const char* const previewNames[PREVIEW_COUNT] = {"squad", "solo", "empty"};
@@ -231,7 +223,7 @@ static void dumpThemes() {
     printf("\"pal\":{");
 #define ROLE(r) printf("\"" #r "\":%u,", p.r);
     ROLE(bg) ROLE(gap) ROLE(waitFlash) ROLE(errorFrame) ROLE(plate) ROLE(tileBorder) ROLE(text) ROLE(tag) ROLE(more)
-    ROLE(pagerBg) ROLE(pagerOn) ROLE(pagerOff) ROLE(smoke) ROLE(sleepTarget) ROLE(toastBg) ROLE(toastText)
+    ROLE(pagerBg) ROLE(pagerOn) ROLE(pagerOff) ROLE(smoke) ROLE(sleepTarget)
 #undef ROLE
     dumpColors("fallback", p.fallback, 6);
     dumpColors("confetti", p.confetti, 6);
@@ -281,11 +273,8 @@ int main(int argc, char** argv) {
     } else if (a == "--timing") {
       timing = argv[++i];
       g_timing = true;
-    } else if (a == "--nvs") {
-      std::string kv = argv[++i];
-      size_t eq = kv.find('=');
-      if (eq == std::string::npos) return 2;
-      g_host_nvs[kv.substr(0, eq)] = (uint8_t)atoi(kv.c_str() + eq + 1);
+    } else if (a == "--theme") {
+      g_theme = atoi(argv[++i]);
     } else {
       return 2;
     }

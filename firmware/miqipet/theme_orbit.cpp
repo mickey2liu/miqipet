@@ -830,59 +830,20 @@ static void emptyPort(unsigned long now) {
   labelFont.drawUTF8(px + 10, py + 12, msg);
 }
 
-// The settings notice: a dark comms panel with a blue frame across the upper middle; items wrap at gaps
-static void notice(const char* text, unsigned long now) {
-  char lines[3][64];
-  uint8_t count = 0;
-  const int16_t maxW = 184;
-  const char* p = text;
-  lines[0][0] = 0;
-  while (*p && count < 3) {
-    const char* gap = strstr(p, "  ");
-    size_t len = gap ? (size_t)(gap - p) : strlen(p);
-    char item[64], joined[64];
-    snprintf(item, sizeof(item), "%.*s", (int)len, p);
-    snprintf(joined, sizeof(joined), "%s%s%s", lines[count], lines[count][0] ? "  " : "", item);
-    if (!lines[count][0] || labelFont.getUTF8Width(joined) <= maxW) {
-      snprintf(lines[count], sizeof(lines[count]), "%s", joined);
-    } else if (count < 2) {
-      snprintf(lines[++count], sizeof(lines[count]), "%s", item);
-    }
-    p += len;
-    while (*p == ' ') p++;
-  }
-  if (lines[count][0]) count++;
-  if (!count) return;
-  const int16_t w = 204, x = (DISP_W - w) / 2, h = 15 * count + 13, y = 60;
-  OX = 0;
-  rect(x - 1, y - 1, w + 2, h + 2, INK);
-  rect(x, y, w, h, NIGHT);
-  rect(x + 2, y + 2, w - 4, 1, BLUE);
-  rect(x + 2, y + h - 3, w - 4, 1, BLUE);
-  rect(x + 2, y + 3, 1, h - 6, BLUE);
-  rect(x + w - 3, y + 3, 1, h - 6, BLUE);
-  rect(x + 5, y + 5, 3, 3, (now / 300) % 2 ? GREEN : HULL_DK);
-  labelFont.setForegroundColor(STAR);
-  for (uint8_t l = 0; l < count; l++) {
-    labelFont.drawUTF8((DISP_W - labelFont.getUTF8Width(lines[l])) / 2, y + 18 + 15 * l, lines[l]);
-  }
-}
-
 const Theme THEME_ORBIT = {
-  103, "orbit", "太空站", "每个会话是空间站上的一个舱段，绕着地球转", 0x64A8FF, 3, 4, 0,   // id key name tagline glow minFw perPage pageMs
+  103, "orbit", "太空站", "每个会话是空间站上的一个舱段，绕着地球转", 0x64A8FF, 4, 0,   // id key name tagline glow perPage pageMs
   {
     SPACE, INK, AMBER, RED,                // bg gap waitFlash errorFrame
     INK, HULL_DK, STAR, BLUE, STAR,        // plate tileBorder text tag more
     SPACE, STAR, HULL_DK,                  // pagerBg pagerOn pagerOff
     HULL, NIGHT,                           // smoke sleepTarget: sleepers fade into the dark cabin
-    NIGHT, STAR,                           // toastBg toastText
     {HULL, BLUE, SPARK, AMBER, GREEN, RED, HULL_DK},
     {PINK, MINT, VIOLET, PEACH, ORANGE, BLUE},
     {AMBER, RED, STAR, PINK, GREEN, BLUE},
   },
   SKINS, KNOT_LOGO,
   {ICON_GEAR_A, ICON_GEAR_B, ICON_HAMMER_A, ICON_HAMMER_B, ICON_ASK, ICON_CHECK, ICON_CROSS, ICON_ZZZ},
-  {nullptr, nullptr, emptyPort, nullptr, page, transition, noPager, nullptr, notice, nullptr},
+  {nullptr, nullptr, emptyPort, nullptr, page, transition, noPager, nullptr, nullptr},
   // Squad and solo close over their scenes' 7200 and 6000 ms; the empty port's capsule takes 3600.
   {{0, 0, 0}, {0, 0, 0}, {0, 3600, 0}},
 };

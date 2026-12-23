@@ -17,7 +17,6 @@ stay the same path from one launch to the next.
 
 import ast
 import os
-import plistlib
 import sys
 from pathlib import Path
 
@@ -59,8 +58,6 @@ RUNPY_SCRIPTS = [SNAPSHOT / "plugin" / "scripts" / "daemon.py", SNAPSHOT / "plug
 
 if WINDOWS:
     platform_imports = {
-        "serial.tools.list_ports_windows", "serial.win32", "serial.serialwin32",
-        "bleak.backends.winrt",   # its winrt-* packages are collected below (collect_all)
         # imported inside functions in app.py; the tray (pystray + Pillow) is only used here
         "desktop_win", "desktop_tray", "pystray", "pystray._win32", "PIL", "PIL.Image", "PIL.PngImagePlugin",
         "winreg", "ctypes.wintypes", "zipfile",
@@ -69,8 +66,6 @@ if WINDOWS:
                          "desktop_linux", "PyQt5", "PyQt6", "PySide2", "PySide6", "qtpy"]
 elif LINUX:
     platform_imports = {
-        "serial.tools.list_ports_linux", "serial.tools.list_ports_posix", "serial.serialposix",
-        "bleak.backends.bluezdbus",
         # pywebview's Qt backend (app.py forces it) and what desktop_linux.py imports inside functions
         "desktop_linux", "webview.platforms.qt", "qtpy", "qtpy.QtCore", "qtpy.QtGui", "qtpy.QtWidgets",
         "qtpy.QtNetwork", "qtpy.QtWebChannel", "qtpy.QtWebEngineCore", "qtpy.QtWebEngineWidgets",
@@ -82,8 +77,6 @@ elif LINUX:
                          "pystray", "PIL", "desktop_tray", "desktop_win", "PyQt5", "PyQt6", "PySide2"]
 else:
     platform_imports = {
-        "serial.tools.list_ports_osx", "serial.tools.list_ports_posix",
-        "bleak.backends.corebluetooth",
         # imported inside functions in app.py / core.py
         "desktop_mac", "objc", "AppKit", "Foundation", "Quartz", "PyObjCTools", "PyObjCTools.AppHelper",
         "UserNotifications",   # notify.py
@@ -96,16 +89,12 @@ else:
 hiddenimports = sorted({
     *(name for script in RUNPY_SCRIPTS for name in imports_of(script)),
     *platform_imports,
-    # pyserial loads its platform backend by name
-    "serial", "serial.tools", "serial.tools.list_ports", "serial.tools.list_ports_common",
-    "bleak",
     "shlex", "argparse", "runpy", "contextlib", "io", "atexit", "signal", "errno",
-    "asyncio", "collections", "typing", "tempfile",
+    "typing", "tempfile",
     # imported inside functions in updater.py (the update signature)
     "secrets",
     "cryptography.exceptions", "cryptography.hazmat.primitives.serialization",
     "cryptography.hazmat.primitives.asymmetric.ed25519",
-    "hardware",
 })
 
 datas = [
@@ -119,28 +108,6 @@ datas = [
 ]
 binaries = []
 
-# esptool (hardware.py flashes the board with it) is imported inside a function and loads its chip
-# targets by name and the flasher stubs (JSON) as data. Measured in-process: flashing loads click,
-# rich, rich_click and intelhex, never the excluded ones below (pygments alone is 5 MB).
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
-hiddenimports = sorted({*hiddenimports, *collect_submodules("esptool")})
-datas += collect_data_files("esptool")
-ESPTOOL_EXCLUDES = ["pygments", "yaml", "_yaml", "espefuse", "espsecure", "esp_rfc2217_server"]
-
-if WINDOWS:
-    # bleak's Windows backend is the winrt-* packages (a namespace package `winrt` of .pyd files that
-    # PyInstaller's analysis does not follow). Best effort: without them the daemon only says
-    # "Bluetooth unavailable" and works over USB (daemon.py's ble_enabled).
-    from PyInstaller.utils.hooks import collect_all
-    try:
-        winrt_datas, winrt_binaries, winrt_hidden = collect_all("winrt")
-        datas += winrt_datas
-        binaries += winrt_binaries
-        hiddenimports = sorted({*hiddenimports, *winrt_hidden})
-        print(f"winrt: {len(winrt_binaries)} binaries, {len(winrt_hidden)} modules")
-    except Exception as e:   # noqa: BLE001
-        print(f"warning: winrt not collected ({e}); Bluetooth will be unavailable in this build")
-
 a = Analysis(
     [str(ROOT / "app.py")],
     pathex=[str(ROOT)],
@@ -150,7 +117,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["tkinter", "_tkinter", *platform_excludes, *ESPTOOL_EXCLUDES,
+    excludes=["tkinter", "_tkinter", *platform_excludes,
               "gi", "cefpython3", "pytest", "setuptools"],
     noarchive=False,
     optimize=0,
@@ -248,8 +215,6 @@ if not FOLDER:   # on Windows and Linux the product is the folder build/dist/Miq
             "LSMinimumSystemVersion": "11.0",
             "LSUIElement": True,                      # menu bar app: no Dock icon
             "NSHighResolutionCapable": True,
-            "NSBluetoothAlwaysUsageDescription":
-                "MiqiPet 通过蓝牙连接桌面小队的板子 / MiqiPet connects to the desk buddy board over Bluetooth",
             "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},   # the pet talks to 127.0.0.1
             "LSApplicationCategoryType": "public.app-category.utilities",
             "NSHumanReadableCopyright": "© MiqiPet",

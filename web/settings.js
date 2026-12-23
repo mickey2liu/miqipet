@@ -14,11 +14,6 @@ function mockApi() {
   const themes = [];
   const params = new URLSearchParams(location.search);
   let timers = [];
-  const dev = { daemon: true, supported: true, link: 'usb', port: '/dev/cu.usbmodem1101',
-    dev: { fw: 'a3f09d1', chip: '34b7da5c1e88', theme: 2, rotation: 1, brightness: 80, themes: [1, 2, 3, 4, 5, 6, 7, 8] },
-    ports: [{ device: '/dev/cu.usbmodem1101', description: 'USB JTAG/serial debug unit', espressif: true }],
-    serial_port: null, settings: { theme: 2, rotation: 1, brightness: 80 },
-    themes: [], flash: { stage: 'idle', pct: 0, message: '', version: null } };
   const screenMode = params.get('screens');
   const mockDisplays = screenMode === '1'
     ? [{ id: 'mac:1', index: 0, name: 'Built-in Retina Display', primary: true, bounds: [0, 0, 1512, 982], work: [0, 38, 1512, 944], orientation: 'landscape' }]
@@ -45,11 +40,11 @@ function mockApi() {
     else { mockDeck.active = false; mockDeck.reason = p.deck_auto ? 'auto_idle' : 'off'; mockDeck.target_id = null; mockDeck.target_name = null; }
     return { ...mockDeck };
   };
-  const state = { themes, buddy: params.get('buddy') !== 'off',
+  const state = { themes,
     pet: { show: true, level: 'top', click_through: false, fullscreen: false, gaze: true, scale: 1, theme: 1, flash: true, notify: true, sound: false, snap_more: false, precise_jump: false, update_auto: true, lang: 'auto',
       deck_show: false, deck_auto: false, deck_screen: 'secondary', deck_level: 'normal', deck_immersive: false, deck_flash: true, onboarded: !params.has('onboard') },
     deck: mockDeck, login: false,
-    daemon: true, sessions: 3, waiting: 1, version: '0.1.0', update: null, platform: params.get('platform') || 'darwin',
+    daemon: true, version: '0.1.0', update: null, platform: params.get('platform') || 'darwin',
     notify_permission: params.has('notify_denied') ? 'denied' : 'granted' };   // ?notify_denied: the system refuses our notifications   // ?platform=win32 / linux: the Windows / Linux wording
   // ?update=none: up to date; ?update=error: the check fails; default: a newer version is offered
   const upd = { state: 'idle', current: '0.1.0', version: null, notes: '', url: '', pct: 0, error: null,
@@ -104,38 +99,7 @@ function mockApi() {
       { id: 'antigravity', name: 'Antigravity', src: 'AG', tool: '/Applications/Antigravity.app', installed: true, hooked: { state: 'found' }, actions: ['update', 'remove'], steps: tr('新开对话后生效') },
     ]),
     agent_do: () => ok({ ok: true, output: '$ demo\nok', agent: null }),
-    // ?board=none: nothing plugged in; ?board=old: a board whose firmware does not report itself
-    device_status: async () => {
-      if (!dev.themes.length) {
-        const m = await fetch('board/manifest.json').then(r => r.json());
-        dev.themes = m.themes.map(t => ({ id: t.id, name: tr(t.name), tagline: tr(t.tagline), squad: `board/${t.scenes.squad.file}`, fps: t.scenes.squad.fps || 10,
-          on_board: dev.dev.themes.includes(t.id) }));
-      }
-      return board();
-    },
-    device_settings: changes => { Object.assign(dev.settings, changes); if (dev.dev) Object.assign(dev.dev, changes); return ok({ ok: true }); },
-    device_port: port => { dev.serial_port = port; return ok({ ok: true }); },
-    device_test: () => ok({ ok: true }),
-    device_flash_file: () => { fakeFlash(); return ok({ ok: true }); },
   };
-  function board() {
-    const kind = params.get('board') || 'usb';
-    if (kind === 'none') return { ...dev, link: 'none', port: null, dev: null };
-    if (kind === 'old') return { ...dev, dev: null };
-    return dev;
-  }
-  function fakeFlash() {
-    const f = dev.flash;
-    Object.assign(f, { stage: 'downloading', pct: 0, version: 'b7c1e02', message: '' });
-    const t = setInterval(() => {
-      f.pct += 20;
-      if (f.pct >= 100) {
-        if (f.stage === 'downloading') Object.assign(f, { stage: 'writing', pct: 0 });
-        else if (f.stage === 'writing') Object.assign(f, { stage: 'restarting', pct: 100 });
-        else { Object.assign(f, { stage: 'done', message: tr('烧录完成') }); dev.dev.fw = 'b7c1e02'; clearInterval(t); }
-      }
-    }, 500);
-  }
 }
 
 // pywebview defines window.pywebview (with an empty api) first and fills in the api later, then fires
@@ -158,11 +122,11 @@ function say(el, text, kind = '') {
 
 // ── Pages ───────────────────────────────────────────────────────
 
-const PAGES = ['styles', 'agents', 'pet', 'deck', 'device', 'account'];   // account: the 设置 SETUP page
+const PAGES = ['styles', 'agents', 'pet', 'deck', 'account'];   // account: the 设置 SETUP page
 let state = null;
 
 window.showPage = function showPage(name) {
-  if (!PAGES.includes(name) || (name === 'device' && !state?.buddy)) name = 'styles';
+  if (!PAGES.includes(name)) name = 'styles';
   for (const p of PAGES) $(`page-${p}`).hidden = p !== name;
   const main = document.querySelector('main');
   main.scrollTop = 0;   // each page starts at its top
@@ -172,27 +136,8 @@ window.showPage = function showPage(name) {
   }
   if (name === 'agents') loadAgents();
   if (name === 'deck') renderDeck();
-  devicePolling(name === 'device');
 };
 addEventListener('hashchange', () => showPage(location.hash.slice(1)));
-
-// Buddy (the board) only shows when the app runs with MIQIPET_BUDDY=1 (hardware.enabled()).
-// The nav and page numbers close up over a hidden page.
-function renderBuddy() {
-  const on = Boolean(state?.buddy);
-  const nav = document.querySelector('.nav[data-page="device"]');
-  nav.hidden = !on;
-  let n = 0;
-  for (const p of PAGES) {
-    const link = document.querySelector(`.nav[data-page="${p}"]`);
-    if (!link || link.hidden) continue;   // 设置 is the SETUP button in the sidebar foot, not a numbered nav item
-    const num = String(++n).padStart(2, '0');
-    link.querySelector('.nav__num').textContent = num;
-    const head = document.querySelector(`#page-${p} .page-head h1 b`);
-    if (head) head.textContent = num;
-  }
-  if (!on && !$('page-device').hidden) location.hash = 'styles';
-}
 
 // ── Sidebar foot ────────────────────────────────────────────────
 // The 设置 SETUP button (NEW when an update is offered), and a warning only when the daemon is down.
@@ -203,8 +148,7 @@ function renderHealth() {
 
 // ── 样式 ────────────────────────────────────────────────────────
 // Every style is built in (web/clawd.js carries all of the firmware's themes); its id is the theme's
-// number as a string, and prefs keep the number. With a board connected the page can pick for the
-// board instead (board:<id>, below).
+// number as a string, and prefs keep the number.
 
 let preview = null;
 let selected = '1';
@@ -213,23 +157,8 @@ const petSlot = { sig: null };
 
 const currentId = () => String(state.pet.theme);
 
-// The styles page picks for the pet or, with a board connected, for the board (target "board"):
-// the board's themes are built into its firmware (web/board/, from hardware.status()), and a choice
-// is a cfg line. A board tile is "board:<id>"; on_board false means the board's firmware predates
-// that theme (升级固件 on the 设备 page).
-let target = 'pet';
-let board = null;            // device_status()
-let boardSig = '';
-const boardAvailable = () => Boolean(state?.buddy && board && board.supported && (board.link === 'usb' || board.link === 'ble' || board.dev));
-const boardCurrent = () => `board:${board?.dev?.theme ?? board?.settings?.theme ?? 1}`;
-const targetCurrent = () => (target === 'board' ? boardCurrent() : currentId());
-
 function styleById(id) {
   id = String(id);
-  if (id.startsWith('board:')) {
-    const t = board?.themes.find(x => `board:${x.id}` === id);
-    return t ? { ...t, kind: 'board', id, themeId: t.id, num: String(t.id).padStart(2, '0'), thumb: t.squad, author: 'MiqiPet' } : null;
-  }
   const t = state.themes.find(x => String(x.id) === id);
   return t ? { ...t, kind: 'builtin', id, themeId: t.id, num: String(t.id).padStart(2, '0'),
     thumb: t.squad?.file ? `/previews/${t.squad.file}` : null } : null;
@@ -243,7 +172,7 @@ function onScreen(scr, s, slot) {
   scr.theme(s.themeId);
 }
 
-// A preview is a vertical strip of 240x240 frames; the still and the tiles show its first frame. Cut out
+// A preview is a vertical strip of 240x240 frames; the tiles show its first frame. Cut out
 // on a canvas: WebKit lays a very tall image out wrong as a CSS background (theme 5's 432 frames,
 // 240x103680, came out squashed to about 3/4 of the height, so the next frame showed below). The CSS
 // background is set to the strip at once and replaced by the cut-out frame when it is ready
@@ -275,90 +204,18 @@ function setThumb(el, url) {
   if (url) firstFrame(url).then(src => { if (el.dataset.thumb === url) el.style.backgroundImage = `url("${src}")`; });
 }
 
-// A Buddy style plays on the board, not in this page's wasm: its preview strip is the whole loop, so
-// it is played frame by frame on a canvas over the still, at the strip's own rate (fps from
-// hardware.status). One animation at a time; requestAnimationFrame pauses while the window is hidden
-let stripPlay = 0;   // bumped to stop the running animation
-function playStrip(url, fps) {
-  const token = ++stripPlay;
-  const box = $('preview-still');
-  let canvas = box.querySelector('canvas');
-  if (canvas) canvas.hidden = true;
-  if (!url || !fps) return;
-  const img = new Image();
-  img.src = url;
-  img.decode().then(() => {
-    if (token !== stripPlay) return;
-    const side = img.naturalWidth, frames = Math.floor(img.naturalHeight / side);
-    if (!side || frames < 2) return;
-    if (!canvas) {
-      canvas = document.createElement('canvas');
-      canvas.className = 'bezel__strip';
-      box.append(canvas);
-    }
-    canvas.width = canvas.height = side;
-    canvas.hidden = false;
-    const g = canvas.getContext('2d');
-    g.imageSmoothingEnabled = false;
-    g.drawImage(img, 0, 0, side, side, 0, 0, side, side);   // the first frame now, not at the first animation tick
-    const start = performance.now();
-    let shown = 0;
-    const tick = now => {
-      if (token !== stripPlay) return;
-      const i = Math.floor((now - start) / 1000 * fps) % frames;
-      if (i !== shown) {
-        g.drawImage(img, 0, i * side, side, side, 0, 0, side, side);
-        shown = i;
-      }
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  }).catch(() => {});
-}
-
-function still(url, caption, fps = 0) {
-  $('preview-still').hidden = !url;
-  if (url) setThumb($('preview-still'), url);
-  playStrip(url, fps);
-  $('preview-caption').lastChild.textContent = caption;
-}
-
-function showBoardStyle(s) {
-  const current = boardCurrent() === s.id;
-  $('style-num').textContent = `ROM-${s.num}`;
-  $('style-name').textContent = s.name;
-  $('style-tagline').textContent = s.tagline || '';
-  $('style-meta').textContent = tr('Buddy 固件自带');
-  $('style-current').hidden = !current;
-  const warn = $('style-warn');
-  warn.hidden = s.on_board !== false;
-  warn.textContent = tr('这块板子的固件还没有它');
-  const apply = $('apply-style'), install = $('install-style');
-  apply.hidden = false;
-  apply.disabled = current || s.on_board === false;
-  setText(apply, tr('用到 Buddy 上'));
-  install.hidden = s.on_board !== false;
-  install.disabled = false;
-  setText(install, tr('去升级固件'));
-  still(s.thumb, s.fps ? tr('Buddy 上的样式，播放的是录好的画面') : tr('Buddy 上的样式，显示的是预览图'), s.fps);
-}
-
 function showStyle(id) {
   const s = styleById(id) || fallback();
-  if (s.kind === 'board') { showBoardStyle(s); return; }
   const current = currentId() === s.id;
   $('style-num').textContent = `ROM-${s.num}`;
   $('style-name').textContent = s.name;
   $('style-tagline').textContent = s.tagline || '';
   $('style-meta').textContent = tr('作者 MiqiPet');
   $('style-current').hidden = !current;
-  $('style-warn').hidden = true;
   const apply = $('apply-style');
   apply.hidden = false;
   apply.disabled = current;
   setText(apply, tr('用这个样式'));
-  $('install-style').hidden = true;
-  still(null, tr('固件真实画面，正在播放示例'));
   onScreen(preview, s, previewSlot);
 }
 
@@ -406,13 +263,7 @@ function renderTiles() {
 function renderTileTags() {
   for (const tile of document.querySelectorAll('.tile')) {
     const id = tile.dataset.id;
-    const cur = id.startsWith('board:') ? boardCurrent() : currentId();
-    let text = '', cls = '';
-    if (id === cur) text = tr('正在使用');
-    else if (id.startsWith('board:') && styleById(id)?.on_board === false) [text, cls] = [tr('要升级固件'), 'warn'];
-    const tag = tile.querySelector('.tile__tag');
-    tag.textContent = text;
-    tag.className = `tile__tag ${cls}`;
+    tile.querySelector('.tile__tag').textContent = id === currentId() ? tr('正在使用') : '';
   }
 }
 
@@ -423,48 +274,8 @@ function select(id) {
   show(selected);
 }
 
-function renderBoard() {
-  const show = boardAvailable();
-  $('style-target').hidden = !show;
-  if (!show && target === 'board') setTarget('pet');
-  for (const b of $('style-target').children) b.setAttribute('aria-pressed', String(b.dataset.v === target));
-  const sig = JSON.stringify(board?.themes || []);
-  if (sig !== boardSig) {
-    boardSig = sig;
-    const box = $('board-tiles');
-    box.textContent = '';
-    for (const t of board?.themes || []) box.append(makeTile(styleById(`board:${t.id}`)));
-  }
-  const note = $('board-note');
-  if (board && !board.dev && board.link !== 'none') note.textContent = tr('这块板子的固件不会报告自己有哪些样式：到「Buddy」页升级一次固件就能看到');
-  else if (board?.themes.some(t => t.on_board === false)) note.textContent = tr('标着「要升级固件」的样式这块板子还没有，到「Buddy」页升级固件后就能用');
-  else note.textContent = '';
-}
-
-function setTarget(t) {
-  target = t;
-  $('styles-board').hidden = t !== 'board';
-  $('styles-pet').hidden = t === 'board';
-  for (const b of $('style-target').children) b.setAttribute('aria-pressed', String(b.dataset.v === t));
-  select(targetCurrent());
-}
-for (const b of $('style-target').children) b.addEventListener('click', () => { if (b.dataset.v !== target) setTarget(b.dataset.v); });
-
-$('install-style').addEventListener('click', () => {
-  if (styleById(selected)?.kind === 'board') location.hash = 'device';   // 去升级固件
-});
-
 $('apply-style').addEventListener('click', async () => {
   const s = styleById(selected);
-  if (s?.kind === 'board') {
-    const reply = await call('device_settings', { theme: s.themeId });
-    say($('style-result'), reply.ok ? tr('Buddy 换成了「{0}」', s.name) : reply.explain, reply.ok ? 'ok' : 'warn');
-    board = await call('device_status');
-    renderBoard();
-    renderTileTags();
-    show(selected);
-    return;
-  }
   if (!s) return;
   const reply = await call('set_pet', 'theme', s.themeId);
   if (reply && reply.ok === false) say($('style-result'), reply.explain || tr('换不了这个样式'), 'bad');
@@ -541,7 +352,8 @@ function agentRow(a) {
 function actionButton(a, action, row) {
   const btn = document.createElement('button');
   btn.className = `btn ${action === 'install' || (action === 'update' && a.hooked?.state === 'elsewhere') ? 'btn--primary' : ''}`;
-  btn.textContent = action === 'update' && a.hooked?.state === 'elsewhere' ? tr('更新到本仓库') : VERB[action];
+  const label = action === 'update' && a.hooked?.state === 'elsewhere' ? tr('更新到本仓库') : VERB[action];
+  btn.textContent = label;
   let armed = null;
   btn.addEventListener('click', async () => {
     if (action === 'remove' && !armed) {   // a second click within 3 s, no dialog
@@ -553,8 +365,18 @@ function actionButton(a, action, row) {
     clearTimeout(armed);
     for (const b of row.querySelectorAll('button')) b.disabled = true;
     btn.textContent = tr('正在{0}…', VERB[action]);
-    const reply = await call('agent_do', a.id, action);
+    let reply;
+    try {
+      reply = (await call('agent_do', a.id, action)) || {};
+    } catch (e) {
+      reply = { ok: false, output: String(e) };
+    }
     const fresh = reply.agent ? agentRow(reply.agent) : row;
+    if (!reply.agent) {   // nothing was run (another action still going): the same row, usable again
+      for (const b of row.querySelectorAll('button')) b.disabled = false;
+      btn.textContent = label;
+      row.querySelector('.agent__result')?.remove();
+    }
     const out = fresh.querySelector('.agent__output');
     out.textContent = reply.output || '';
     out.hidden = reply.ok || !reply.output;   // failures stay open; a success only says so
@@ -941,107 +763,6 @@ $('deck-preview-btn').addEventListener('click', toggleDeckPreview);
 $('deck-preview-top').addEventListener('click', toggleDeckPreview);
 $('deck-open-styles').addEventListener('click', () => { location.hash = 'styles'; showPage('styles'); });
 
-// ── 设备 ────────────────────────────────────────────────────────
-// The board, through hardware.py and the daemon: polled every 2 s while this page is open (every
-// second while flashing). Settings go out as cfg lines; the board has no way to confirm them
-// except its own on-screen toast, so what shows here is what was last sent (config.json last_sent).
-
-let device = null;
-let devicePoll = null;
-let devicePollMs = 0;   // the running poll's period: 2000, or 1000 while flashing (setInterval's id is a number)
-const LINK = { usb: [tr('已连接 · USB'), 'chip--green'], ble: [tr('已连接 · 蓝牙'), 'chip--green'],
-  released: [tr('正在烧录'), 'chip--yellow'], none: [tr('没有连接'), 'chip--grey'] };
-const FLASH_STAGE = { writing: tr('写入中'), restarting: tr('重启板子'), done: tr('烧录完成'), error: tr('烧录失败') };
-
-function devicePolling(on) {
-  clearInterval(devicePoll);
-  devicePoll = null;
-  devicePollMs = 0;
-  if (!on) return;
-  loadDevice();
-  devicePollEvery(2000);
-}
-
-async function loadDevice() {
-  device = await call('device_status');
-  renderDevice();
-}
-
-function renderDevice() {
-  if (!device) return;
-  const d = device;
-  $('dev-old').hidden = !d.daemon || d.supported;
-  const [text, cls] = d.daemon ? LINK[d.link] || LINK.none : [tr('后台没有运行'), 'chip--grey'];
-  setText($('dev-link'), text);
-  $('dev-link').className = `chip ${cls}`;
-  setText($('dev-link-detail'), d.link === 'usb' ? d.port || '' : d.link === 'ble' ? tr('蓝牙不能烧录固件，要烧录请插 USB 线')
-    : d.link === 'released' ? tr('后台暂时放开了串口') : tr('插上 USB 线；或让板子在附近通电，会自动走蓝牙'));
-
-  const portOpts = [
-    { value: '', name: tr('自动'), meta: '' },
-    ...d.ports.map(p => ({
-      value: p.device,
-      name: p.device,
-      meta: p.espressif ? 'ESP32' : (p.description || ''),
-    })),
-  ];
-  if (d.serial_port && !d.ports.some(p => p.device === d.serial_port)) {
-    portOpts.push({ value: d.serial_port, name: d.serial_port, meta: tr('未连接') });
-  }
-  devPortSelect.sync(portOpts, d.serial_port || '');
-
-  const live = d.dev || {};
-  const rotation = live.rotation ?? d.settings.rotation;
-  const brightness = live.brightness ?? d.settings.brightness;
-  for (const b of $('dev-rotation').children) b.setAttribute('aria-pressed', String(Number(b.dataset.v) === rotation));
-  for (const b of $('dev-brightness').children) b.setAttribute('aria-pressed', String(Number(b.dataset.v) === brightness));
-  setText($('dev-brightness-text'), tr('现在 {0}%{1}', brightness, d.dev ? '' : tr('（上次发的）')));
-
-  setText($('dev-fw'), d.dev ? d.dev.fw : d.link === 'usb' ? tr('旧固件') : '—');
-  setText($('dev-fw-detail'), d.dev ? tr('芯片 {0}', d.dev.chip) : d.link === 'usb' ? tr('这版固件不会报版本，烧录一次就有了') : tr('连上 Buddy 后显示'));
-
-  const f = d.flash;
-  const flashing = ['writing', 'restarting'].includes(f.stage);
-  $('dev-progress-row').hidden = f.stage === 'idle';
-  $('dev-progress').value = f.stage === 'done' ? 100 : f.pct;
-  setText($('dev-progress-text'), `${FLASH_STAGE[f.stage] || ''}${f.version ? ` · ${f.version}` : ''}${f.message && f.stage === 'error' ? tr('：{0}', f.message) : ''}`);
-  $('dev-flash-file').disabled = flashing || d.link === 'ble';
-  if (devicePoll) devicePollEvery(flashing ? 1000 : 2000);
-}
-
-function devicePollEvery(ms) {
-  if (devicePoll && devicePollMs === ms) return;
-  clearInterval(devicePoll);
-  devicePoll = setInterval(loadDevice, ms);
-  devicePollMs = ms;
-}
-
-async function sendDevice(changes) {
-  const r = await call('device_settings', changes);
-  say($('dev-result'), r.ok ? tr('已发给 Buddy，屏幕上会提示 3 秒') : r.explain, r.ok ? 'ok' : 'warn');
-  await loadDevice();
-}
-for (const b of $('dev-rotation').children) b.addEventListener('click', () => sendDevice({ rotation: Number(b.dataset.v) }));
-for (const b of $('dev-brightness').children) b.addEventListener('click', () => sendDevice({ brightness: Number(b.dataset.v) }));
-const devPortSelect = initArcadeSelect('dev-port', {
-  onBeforeOpen: () => renderDevice(),
-  onSelect: async (o) => {
-    if (device) device.serial_port = o.value || null;
-    const r = await call('device_port', o.value || null);
-    say($('dev-result'), r.ok ? tr('已切换串口') : r.explain, r.ok ? 'ok' : 'warn');
-    await loadDevice();
-  },
-});
-$('dev-test').addEventListener('click', async () => {
-  const r = await call('device_test');
-  say($('dev-result'), r.ok ? tr('测试小人出发了（桌面宠物上也会出现）') : r.explain, r.ok ? 'ok' : 'warn');
-});
-$('dev-flash-file').addEventListener('click', async () => {
-  const r = await call('device_flash_file');
-  if (!r.ok && !r.cancelled) say($('dev-result'), r.explain, 'bad');
-  await loadDevice();
-});
-
 // Dropping a file anywhere in the window must not navigate the web view to it
 for (const type of ['dragover', 'drop']) document.addEventListener(type, (e) => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); });
 
@@ -1101,20 +822,16 @@ $('open-source').addEventListener('click', async () => {
 
 async function refresh() {
   state = await call('state');
-  board = state.buddy ? await call('device_status') : null;
-  renderBuddy();
-  renderBoard();
   renderHealth();
   renderPet();
   renderDeck();
   renderTileTags();
   if (!updatePoll) renderUpdate(state.update);   // while the page polls the updater itself, it has fresher data
-  if (!styleById(selected)) select(targetCurrent());
+  if (!styleById(selected)) select(currentId());
   else show(shownNow ?? selected);
 }
 
 state = await call('state');
-renderBuddy();
 selected = currentId();
 renderTiles();
 await refresh();

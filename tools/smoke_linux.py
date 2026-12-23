@@ -93,12 +93,18 @@ def read_text(path: Path) -> str:
         return ""
 
 
+TOKENS = {}   # port -> the token read from its portfile: the daemon drops a line without it
+
+
 def read_endpoint(path: Path):
     lines = read_text(path).split()
     try:
-        return (int(lines[0]), lines[1] if len(lines) > 1 else "") if lines else None
+        found = (int(lines[0]), lines[1] if len(lines) > 1 else "") if lines else None
     except ValueError:
         return None
+    if found:
+        TOKENS[found[0]] = found[1]
+    return found
 
 
 def sh(*argv, timeout: float = 20) -> str:
@@ -236,7 +242,7 @@ def send_control(endpoint, command: str) -> bool:
 def feed(port: int, line: dict) -> bool:
     try:
         with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
-            s.sendall((json.dumps(line) + "\n").encode())
+            s.sendall((json.dumps({**line, "token": TOKENS.get(port, "")}) + "\n").encode())
         return True
     except OSError:
         return False
@@ -301,14 +307,16 @@ def hook_sh_checks(exe: Path | None, scripts: Path, out: Path, env: dict, config
         # a: the config folder from MIQIPET_CONFIG, hook-exe as the app writes it
         hook_exe.write_text(f"{exe}\n", encoding="utf-8")
         tried("hook.sh with no uv and no Python hands over to the app (hook-exe → MiqiPet --hook)", bare, "hook-sh-config")
-        # b: no MIQIPET_CONFIG: <HOME>/.miqipet/hook-exe; hook.py then finds the daemon by the legacy
-        # <tempdir>/miqipet.port (no token: the daemon takes event lines without one)
+        # b: no MIQIPET_CONFIG: <HOME>/.miqipet/hook-exe. hook.py takes the config folder from the user
+        # database, not from HOME, so it finds no daemon there and sends nothing: only the hand-over shows
         profile = home / "profile"
         (profile / ".miqipet").mkdir(parents=True, exist_ok=True)
         (profile / ".miqipet" / "hook-exe").write_text(f"{exe}\n", encoding="utf-8")
         by_home = {k: v for k, v in bare.items() if k != "MIQIPET_CONFIG"}
         by_home["HOME"] = str(profile)
-        tried("hook.sh finds hook-exe under HOME, hook.py the daemon by its legacy portfile", by_home, "hook-sh-home")
+        done, took = run_hook(by_home, "hook-sh-home")
+        check("hook.sh finds hook-exe under HOME (exit 0, nothing on stdout)", done.returncode == 0 and done.stdout == b"",
+              f"exit {done.returncode}, {took:.2f} s, stdout {done.stdout[:80]!r}, {done.stderr[-300:].decode(errors='replace').strip()}")
         times = [run_hook(bare, f"hook-sh-time-{i}")[1] for i in range(3)]
         note("hook.sh → MiqiPet --hook, the cost of one call", ", ".join(f"{t:.2f} s" for t in times))
         hook_exe.unlink()   # below: a line arriving proves the interpreter ran it
@@ -747,7 +755,6 @@ def app_checks(argv: list, out: Path, packaged: bool) -> None:
         if port is not None:
             folder = Path(argv[0]).parent if packaged else None
             try:
-                check("daemon wrote its legacy portfile too", read_text(tmp / "miqipet.port").strip() == str(port))
                 hook_sh_checks(Path(argv[0]) if packaged else None, plugin_root(folder) / "plugin" / "scripts", out, env,
                                config_dir, home, port, token)
             except Exception as e:   # noqa: BLE001

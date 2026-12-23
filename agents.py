@@ -79,7 +79,9 @@ def _antigravity_app() -> Path | None:
 
 
 _action_lock = threading.Lock()
+_path_lock = threading.Lock()
 _path_ready = False
+PATH_MARK = "__MIQIPET_PATH__"
 # How the tools' command lines are run. Their output is UTF-8 (claude, codex, pi are Node programs
 # and print ✔ and …), whatever the Windows code page: read with the default (GBK on a Chinese
 # Windows) subprocess.run raised UnicodeDecodeError after the install itself had worked. The app has
@@ -92,21 +94,36 @@ def _login_path() -> None:
     """An app started from the Dock or at login has a short PATH without claude, codex and friends:
     take the login shell's once. Falls back to the usual install folders."""
     global _path_ready
-    if _path_ready or sys.platform == "win32":
+    if sys.platform == "win32":
         return
-    _path_ready = True
-    extra = []
+    with _path_lock:   # the settings page detects from several threads: all wait for the one PATH
+        if _path_ready:
+            return
+        extra = _shell_path()
+        nvm = sorted((HOME / ".nvm" / "versions" / "node").glob("*/bin"), reverse=True)
+        extra += [str(HOME / ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", str(HOME / ".opencode/bin"),
+                  str(HOME / ".bun/bin"), str(HOME / ".cargo/bin"), str(HOME / ".volta/bin"), *map(str, nvm[:1])]
+        have = os.environ.get("PATH", "").split(os.pathsep)
+        os.environ["PATH"] = os.pathsep.join(have + [p for p in dict.fromkeys(extra) if p not in have])
+        _path_ready = True
+
+
+def _shell_path() -> list:
+    """The PATH an interactive login shell ends up with: node managers (nvm, fnm) add theirs in
+    .zshrc / .bashrc, which only interactive shells read. Between marks, because such a shell may
+    print a greeting first."""
     shell = os.environ.get("SHELL") or "/bin/zsh"
-    try:
-        out = subprocess.run([shell, "-lc", 'printf %s "$PATH"'], capture_output=True, text=True, timeout=2,
-                             env=core.system_env()).stdout
-        extra = [p for p in out.split(":") if p]
-    except (OSError, subprocess.SubprocessError):
-        pass
-    extra += [str(HOME / ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", str(HOME / ".opencode/bin"),
-              str(HOME / ".bun/bin"), str(HOME / ".cargo/bin")]
-    have = os.environ.get("PATH", "").split(os.pathsep)
-    os.environ["PATH"] = os.pathsep.join(have + [p for p in dict.fromkeys(extra) if p not in have])
+    for flags in ("-ilc", "-lc"):
+        try:
+            out = subprocess.run([shell, flags, f'printf "{PATH_MARK}%s{PATH_MARK}" "$PATH"'], capture_output=True,
+                                 text=True, errors="replace", timeout=3, stdin=subprocess.DEVNULL,
+                                 env=core.system_env()).stdout
+        except (OSError, subprocess.SubprocessError):
+            continue
+        parts = out.split(PATH_MARK)
+        if len(parts) >= 3:
+            return [p for p in parts[-2].split(":") if p]
+    return []
 
 
 def which(name: str) -> str | None:
@@ -143,7 +160,7 @@ def _hooked(state: str, detail: str = "", note: str = "") -> dict:
 
 # ── Detection ────────────────────────────────────────────────────
 
-def detect_claude() -> dict:
+def detect_claude_code() -> dict:
     tool = which("claude")
     listed = HOME / ".claude" / "plugins" / "installed_plugins.json"
     data = _read_json(listed)
@@ -431,7 +448,7 @@ def detect_antigravity() -> dict:
             "hooked": hooked, "steps": tr("新开对话后生效")}
 
 
-DETECTORS = [detect_claude, detect_codex, detect_opencode, detect_pi, detect_workbuddy, detect_deepseek, detect_cursor,
+DETECTORS = [detect_claude_code, detect_codex, detect_opencode, detect_pi, detect_workbuddy, detect_deepseek, detect_cursor,
              detect_qoder, detect_antigravity]
 
 
@@ -493,7 +510,9 @@ def _commands(agent_id: str, action: str) -> list:
         add = [([c, "plugin", "marketplace", "add", root], {}, root), ([c, "plugin", "install", spec], {}, root)]
         drop = [([c, "plugin", "uninstall", spec], {}, root),
                 ([c, "plugin", "marketplace", "remove", PLUGIN_NAME], {}, root)]
-        return {"install": old + add, "update": old + drop + add, "remove": drop}[action]
+        # update: the plugin may be on record only under the old name or from elsewhere, so taking
+        # this one out first is allowed to fail
+        return {"install": old + add, "update": old + [_quiet(*step) for step in drop] + add, "remove": drop}[action]
     if agent_id == "codex":
         c = which("codex") or "codex"
         old = [_quiet([c, "plugin", "remove", old_spec], cwd=root), _quiet([c, "plugin", "marketplace", "remove", OLD_PLUGIN_NAME], cwd=root),
@@ -516,7 +535,7 @@ def _commands(agent_id: str, action: str) -> list:
                 ([*c, "plugin", "marketplace", "remove", PLUGIN_NAME], env, root)]
         # uninstall keeps the copied plugin; same version, and a reinstall would use the old files
         clear = [lambda: shutil.rmtree(HOME / ".workbuddy" / "plugins" / "cache" / PLUGIN_NAME, ignore_errors=True) or "cleared the plugin cache"]
-        return {"install": old + add, "update": old + drop + clear + add, "remove": drop}[action]
+        return {"install": old + add, "update": old + [_quiet(*step) for step in drop] + clear + add, "remove": drop}[action]
     if agent_id == "opencode":
         link = HOME / ".config" / "opencode" / "plugins" / f"{PLUGIN_NAME}.js"
         old_link = link.with_name(f"{OLD_PLUGIN_NAME}.js")

@@ -214,6 +214,13 @@ def show_pet(window, show: bool) -> bool:
     return True
 
 
+def send_to_back(window) -> None:
+    """Behind every other window (the deck at level "desktop"), without activating it."""
+    hwnd = hwnd_of(window)
+    if hwnd and user32.IsWindow(hwnd):
+        user32.SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+
+
 def foreground_hwnd() -> int | None:
     """Current top-level foreground HWND, or None."""
     try:

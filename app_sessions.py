@@ -10,7 +10,7 @@ import time
 from appdefs import LINUX, NOTIFY_AGAIN_S
 from applog import log
 import core
-import hardware
+import daemon_link
 from screens import on_main_thread
 from i18n import tr
 
@@ -55,7 +55,7 @@ class SessionsMixin:
         """The user clicked a session that failed: they have seen it. An agent that stops on an error
         sends nothing after it, so the alert would otherwise blink until the session expires (30
         minutes). The same state again, marked quiet: the creature keeps its error look, the frame,
-        the pager and the menu bar icon stop alerting. Through the daemon, so a board hears it too,
+        the pager and the menu bar icon stop alerting. Through the daemon, so every subscriber hears it,
         and with the session's labels, since this becomes the line a new subscriber is replayed."""
         if not s or s.get("own") != "error" or s.get("quiet"):
             return
@@ -63,8 +63,7 @@ class SessionsMixin:
         for key in ("name", "title", "src", "x"):
             if s.get(key):
                 line[key] = s[key]
-        import hardware
-        if not hardware.send_line(line):
+        if not daemon_link.send_line(line):
             log(f"acknowledge {s['id']}: no daemon")
 
     def on_urgent(self, sid: str, level: str) -> None:
@@ -127,7 +126,7 @@ class SessionsMixin:
         was killed) is ended here, instead of sitting there until it expires (30 minutes). Only the
         sessions hook.py marked "live": their pid is the CLI's own and the session ends with it (not
         an app that hosts many conversations). The goodbye goes through the daemon, like SessionEnd:
-        the pet, the Command Deck and a board all drop it. POSIX only: on Windows os.kill(pid, 0)
+        the pet and the Command Deck both drop it. POSIX only: on Windows os.kill(pid, 0)
         would end the process."""
         if os.name != "posix":
             return
@@ -144,7 +143,7 @@ class SessionsMixin:
             except OSError:
                 continue   # not ours to signal: it is there
             log(f"session {s['id']}: its process ({pid}) is gone, ending it")
-            if not hardware.send_line({"state": "idle", "event": "ProcessGone", "session": s["id"], "end": True}):
+            if not daemon_link.send_line({"state": "idle", "event": "ProcessGone", "session": s["id"], "end": True}):
                 log(f"session {s['id']}: no daemon to tell")
 
     def on_alert_change(self, summary) -> None:

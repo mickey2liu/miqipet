@@ -41,21 +41,30 @@ class Alerts:
             return "waiting"
         return None
 
-    def add(self, line: str) -> None:
+    def add(self, line: str, replay: bool = False) -> bool:
+        """Applies one line. With replay (the burst the daemon sends a new subscriber), a line equal to
+        the one this session or follower already stands on is the same event again: it changes
+        nothing and returns False, so the caller does not pass it on to be counted twice."""
         try:
             obj = json.loads(line)
         except ValueError:
-            return
-        if not isinstance(obj, dict) or "cfg" in obj:
-            return
+            return True
+        if not isinstance(obj, dict):
+            return True
         # Anything can arrive on the daemon's port: a field of the wrong type drops the line, never the thread
         session = obj.get("session")
         if session is not None and not isinstance(session, (str, int)):
-            return
+            return True
         for key in ("agent", "state", "name", "title", "src", "tool"):
             if obj.get(key) is not None and not isinstance(obj[key], str):
-                return
+                return True
         sid = str(session or "default")
+        if replay:
+            with self.lock:
+                known = self.sessions.get(sid)
+                agent = obj.get("agent")
+                if known is not None and line == (known["raw_followers"].get(agent) if agent else known["raw_main"]):
+                    return False
         became = None
         now_ms = int(time.time() * 1000)
         event = str(obj.get("event") or "")
@@ -158,6 +167,7 @@ class Alerts:
         self.refresh()
         if became and self.on_urgent is not None:
             self.on_urgent(sid, became)
+        return True
 
     def get(self, sid: str) -> dict | None:
         with self.lock:

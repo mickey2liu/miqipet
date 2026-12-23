@@ -658,58 +658,19 @@ static void emptyBlock(unsigned long now) {
   header(nullptr, "空房", (now % 1200) < 900, now);
 }
 
-// The settings notice is a second neon sign across the building; long ones break at item gaps
-static void notice(const char* text, unsigned long now) {
-  char lines[3][64];
-  uint8_t count = 0;
-  const int16_t maxW = 184;
-  const char* p = text;
-  lines[0][0] = 0;
-  while (*p && count < 3) {
-    const char* gap = strstr(p, "  ");
-    size_t len = gap ? (size_t)(gap - p) : strlen(p);
-    char item[64], joined[64];
-    snprintf(item, sizeof(item), "%.*s", (int)len, p);
-    snprintf(joined, sizeof(joined), "%s%s%s", lines[count], lines[count][0] ? "  " : "", item);
-    if (!lines[count][0] || labelFont.getUTF8Width(joined) <= maxW) {
-      strlcpy(lines[count], joined, sizeof(lines[count]));
-    } else if (count < 2) {
-      strlcpy(lines[++count], item, sizeof(lines[count]));
-    }
-    p += len;
-    while (*p == ' ') p++;
-  }
-  if (lines[count][0]) count++;
-  if (!count) return;
-  // Over the top floor's nameplates, covering them whole so no cut text peeks out
-  const int16_t w = 204, x = (DISP_W - w) / 2, h = 15 * count + 13, y = BAND_Y + PLATE_Y - 8;
-  rect(x - 1, y - 1, w + 2, h + 2, MORTAR);
-  rect(x, y, w, h, SKY);
-  rect(x + 2, y + 2, w - 4, 1, NEON);
-  rect(x + 2, y + h - 3, w - 4, 1, NEON);
-  rect(x + 2, y + 3, 1, h - 6, NEON);
-  rect(x + w - 3, y + 3, 1, h - 6, NEON);
-  rect(x + 4, y + 4, 2, 2, (now / 300) % 2 ? NEON : LAMP);   // a tube end buzzing
-  labelFont.setForegroundColor(CREAM);
-  for (uint8_t l = 0; l < count; l++) {
-    labelFont.drawUTF8((DISP_W - labelFont.getUTF8Width(lines[l])) / 2, y + 18 + 15 * l, lines[l]);
-  }
-}
-
 const Theme THEME_TOWER = {
-  7, "tower", "深夜公寓", "每扇亮灯的窗都是一个会话", 0xFF5FA2, 3, 6, 0,   // id key name tagline glow minFw perPage pageMs
+  7, "tower", "深夜公寓", "每扇亮灯的窗都是一个会话", 0xFF5FA2, 6, 0,   // id key name tagline glow perPage pageMs
   {
     SKY, BRICK, AMBER, RED,                 // bg gap waitFlash errorFrame
     MORTAR, MORTAR, CREAM, BRASS, BRASS,    // plate tileBorder text tag more
     SKY, NEON, ROOF,                        // pagerBg pagerOn pagerOff
     GREY, BLUE,                             // smoke sleepTarget
-    SKY, CREAM,                             // toastBg toastText
     {IDLE, BLUE, LAMP, AMBER, GREEN, RED, BLUE_DK},
     {NEON, TEAL, CREAM, BLUE_DK, PURPLE, GREY},   // unknown agents: none is a room's light
     {NEON, AMBER, CREAM, BLUE, RED, LAMP},
   },
   SKINS, KNOT_LOGO,
   {ICON_GEAR_A, ICON_GEAR_B, ICON_KEYS_A, ICON_KEYS_B, ICON_ASK, ICON_CHECK, ICON_CROSS, ICON_ZZZ},
-  {nullptr, nullptr, emptyBlock, nullptr, page, transition, noPager, nullptr, notice, nullptr},
+  {nullptr, nullptr, emptyBlock, nullptr, page, transition, noPager, nullptr, nullptr},
   {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}},
 };

@@ -289,7 +289,7 @@ static Placed agent(const char* src, uint8_t color, Mood m, unsigned long since,
                     int16_t sx, int16_t sw, unsigned long now) {
   const Skin& k = skinFor(src);
   unsigned long t = now - since;
-  HOST_CREATURE(src, color, since, x, feet - 9 * u, 12 * u, 9 * u);
+  hostCreature(src, color, since, x, feet - 9 * u, 12 * u, 9 * u);
   int16_t dx = 0, dy = 0;
   uint8_t legs = 0;
   int8_t armL = 3, armR = 3, shimmer = -1;
@@ -613,41 +613,19 @@ static void attract(unsigned long now) {
   drawLabelCentered("等待智能体连接", TITLE_BASE, SILVER);
 }
 
-// The settings confirmation as an arcade banner across the middle
-static void toast(const char* text, unsigned long now) {
-  const int16_t y = 98, h = 36;
-  canvas.fillRect(0, y, DISP_W, h, INDIGO);
-  canvas.fillRect(0, y, DISP_W, 2, MAGENTA);
-  canvas.fillRect(0, y + h - 2, DISP_W, 2, MAGENTA);
-  for (int16_t x = 2; x < DISP_W; x += 8) {
-    canvas.fillRect(x, y + 4, 4, 2, NIGHT);
-    canvas.fillRect(x, y + h - 6, 4, 2, NIGHT);
-  }
-  drawLabelCentered(text, y + 23, YELLOW);
-  int16_t room = (DISP_W - labelFont.getUTF8Width(text)) / 2;
-  if (room >= 20) {   // a small Clawd marching at each end, when the text leaves room
-    const Skin& k = T->skins[0];
-    Paint p = paintOf(k.src, 0, 0);
-    uint8_t legs = (now / 300) % 2;
-    body(k, p, room / 2 - 6, y + 11, 1, legs, 3, 3, EYE_OPEN, 0, 0, -1);
-    body(k, p, DISP_W - room / 2 - 6, y + 11, 1, !legs, 3, 3, EYE_OPEN, 0, 0, -1);
-  }
-}
-
 const Theme THEME_ARCADE = {
-  4, "arcade", "街机", "小队变成入侵者阵列", 0xFF3EA5, 2, MAX_SESSIONS, 0,
+  4, "arcade", "街机", "小队变成入侵者阵列", 0xFF3EA5, MAX_SESSIONS, 0,
   {
     INDIGO, INDIGO, INDIGO, RED,           // bg gap waitFlash (the sky never flashes) errorFrame
     INDIGO, NIGHT, WHITE, SILVER, SILVER,  // plate tileBorder text tag more
     INDIGO, CYAN, GREY,                    // pagerBg pagerOn pagerOff (one page: never drawn)
     GREY, INDIGO,                          // smoke sleepTarget
-    INDIGO, YELLOW,                        // toastBg toastText
     {SILVER, CYAN, LIME, YELLOW, WHITE, RED, GREY},
     {MAGENTA, LIME, CYAN, VIOLET, TEAL, SILVER},
     {MAGENTA, CYAN, YELLOW, WHITE, LIME, ORANGE},
   },
   SKINS, KNOT_LOGO,
   {I_GEAR_A, I_GEAR_B, I_KEYS_A, I_KEYS_B, I_ASK, I_CHECK, I_CROSS, I_ZZZ},
-  {nullptr, nullptr, attract, nullptr, page, nullptr, nullptr, nullptr, toast, enter},
+  {nullptr, nullptr, attract, nullptr, page, nullptr, nullptr, nullptr, enter},
   {{12000, 9600, 10}, {0, 4800, 10}, {0, 9600, 10}},
 };

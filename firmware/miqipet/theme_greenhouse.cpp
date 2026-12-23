@@ -738,70 +738,20 @@ static void emptyHouse(unsigned long now) {
   roof(false, 0, now);
 }
 
-// The settings notice: a marker board hanging from the roof beam; items wrap at their gaps
-static void notice(const char* text, unsigned long now) {
-  char lines[3][64];
-  uint8_t count = 0;
-  const int16_t maxW = 184;
-  const char* p = text;
-  lines[0][0] = 0;
-  while (*p && count < 3) {
-    const char* gap = strstr(p, "  ");
-    size_t len = gap ? (size_t)(gap - p) : strlen(p);
-    char item[64], joined[64];
-    snprintf(item, sizeof(item), "%.*s", (int)len, p);
-    snprintf(joined, sizeof(joined), "%s%s%s", lines[count], lines[count][0] ? "  " : "", item);
-    if (!lines[count][0] || labelFont.getUTF8Width(joined) <= maxW) {
-      strlcpy(lines[count], joined, sizeof(lines[count]));
-    } else if (count < 2) {
-      strlcpy(lines[++count], item, sizeof(lines[count]));
-    }
-    p += len;
-    while (*p == ' ') p++;
-  }
-  if (lines[count][0]) count++;
-  if (!count) return;
-  const int16_t w = 200, x = (DISP_W - w) / 2, y = TOP + 8;
-  int16_t h = 14 * count + 12;
-  // A board ending inside a marker band would leave half a marker peeking out: cover the band
-  uint8_t n = onPage(slideTo >= 0 ? (uint8_t)slideTo : currentPage);
-  if (n >= 2) {
-    uint8_t tiers, u;
-    layoutOf(n, tiers, u);
-    const int16_t th = CONTENT / tiers;
-    for (uint8_t t = 1; t <= tiers; t++) {
-      int16_t bandTop = TOP + t * th - 17, bandEnd = TOP + t * th;
-      if (y + h > bandTop && y + h < bandEnd) h = bandEnd - y;
-    }
-  }
-  rect(x + 24, TOP, 2, y - TOP, WOOD_DK);                 // the cords it hangs from
-  rect(x + w - 26, TOP, 2, y - TOP, WOOD_DK);
-  rect(x + 2, y + 2, w, h, IRON);                         // shadow
-  rect(x, y, w, h, WOOD_DK);
-  rect(x + 2, y + 2, w - 4, h - 4, TAG);
-  rect(x + 2, y + 2, w - 4, 2, LEAF);
-  labelFont.setForegroundColor(INK);
-  for (uint8_t l = 0; l < count; l++) {
-    labelFont.drawUTF8((DISP_W - labelFont.getUTF8Width(lines[l])) / 2, y + 17 + 14 * l, lines[l]);
-  }
-  (void)now;
-}
-
 const Theme THEME_GREENHOUSE = {
-  102, "greenhouse", "温室", "花架上的每一盆植物都是一个会话", 0x4CA844, 3, 6, 0,   // id key name tagline glow minFw perPage pageMs
+  102, "greenhouse", "温室", "花架上的每一盆植物都是一个会话", 0x4CA844, 6, 0,   // id key name tagline glow perPage pageMs
   {
     GLASS, IRON, AMBER, RED,                // bg gap waitFlash errorFrame
     TAG, IRON, INK, WOOD_DK, INK,           // plate tileBorder text tag more
     GLASS_HI, LEAF, WOOD_DK,                // pagerBg pagerOn pagerOff
     WOOD_DK, MOON,                          // smoke sleepTarget: sleepers turn moonlit
-    TAG, INK,                               // toastBg toastText
     {LEAF_DK, BLUE, LEAF, AMBER, PINK, RED, NIGHT},
     {VIOLET, PINK, TEAL, CU_MID, WOOD_DK, DS_BLUE},
     {PINK, TAG, AMBER, BLUE, PINK, TAG},
   },
   SKINS, KNOT_LOGO,
   {ICON_GEAR_A, ICON_GEAR_B, ICON_KEYS_A, ICON_KEYS_B, ICON_ASK, ICON_CHECK, ICON_CROSS, ICON_ZZZ},
-  {nullptr, nullptr, emptyHouse, nullptr, page, transition, noPager, nullptr, notice, nullptr},
+  {nullptr, nullptr, emptyHouse, nullptr, page, transition, noPager, nullptr, nullptr},
   {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}},
 };
 

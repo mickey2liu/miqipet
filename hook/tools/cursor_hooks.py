@@ -91,6 +91,8 @@ def save(path: Path, config: dict) -> None:
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(config, f, indent=2, ensure_ascii=False)
         f.write("\n")
+    if path.exists():
+        os.chmod(tmp, path.stat().st_mode & 0o777)
     os.replace(tmp, path)
 
 
@@ -112,7 +114,8 @@ def main(argv: list | None = None, out=None) -> None:
     if args.action == "install":
         for event in EVENTS:
             hooks.setdefault(event, []).append({"command": command(), "timeout": 5})
-    save(args.file, config)
+    if args.file.exists() or args.action == "install":
+        save(args.file, config)
     done = "added" if args.action == "install" else "removed"
     print(f"MiqiPet hooks {done}: {args.file}", file=out)
     if args.action == "install":

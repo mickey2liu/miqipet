@@ -658,31 +658,8 @@ static void outOfService(unsigned long now) {
 
 // ── Settings confirmation: an ink sign with a station marker ────
 
-// Over the middle row of a 4-6 station page. A page of 1-3 stations ends its name boards by y 170,
-// so the sign goes on the blank paper above the bar instead of cutting through agents and discs.
-static void notice(const char* text, unsigned long) {
-  uint8_t shown = countOn(slideTo >= 0 ? (uint8_t)slideTo : currentPage);
-  const int16_t h = 34, x = 6, w = DISP_W - 12, y = shown >= 4 ? 90 : MAP_H - h - 4;
-  canvas.fillRect(x - 2, y - 2, w + 4, h + 4, PAPER);
-  canvas.fillRect(x, y, w, h, INK);
-  canvas.fillRect(x, y, w, 4, LINE);
-  int16_t tw = labelFont.getUTF8Width(text);
-  int16_t room = w - 8;
-  int16_t tx;
-  if (tw + 22 <= room) {   // a little station marker before the text
-    int16_t gx = x + (w - tw - 22) / 2;
-    canvas.fillCircle(gx + 7, y + 20, 6, LINE);
-    canvas.fillCircle(gx + 7, y + 20, 3, WHITE);
-    tx = gx + 22;
-  } else {
-    tx = x + max(4, (w - tw) / 2);
-  }
-  labelFont.setForegroundColor(WHITE);
-  labelFont.drawUTF8(tx, y + 25, text);
-}
-
 const Theme THEME_METRO = {
-  6, "metro", "地铁线路", "每个会话是线路图上的一站", 0xE2412B, 3, PER_PAGE,
+  6, "metro", "地铁线路", "每个会话是线路图上的一站", 0xE2412B, PER_PAGE,
   // A page cycle of 6895 + 305 = 7200 ms on the host: two focus turns a page, and the period of
   // the squad scene's built-in animations (the error smoke's 360 ms among them).
   6895,
@@ -691,14 +668,13 @@ const Theme THEME_METRO = {
     WHITE, INK, INK, INK, INK,             // plate tileBorder text tag more
     INK, LINE, DOT_OFF,                    // pagerBg pagerOn pagerOff
     DOT_OFF, GREY,                         // smoke sleepTarget: sleepers grey out
-    INK, WHITE,                            // toastBg toastText
     {INK, BLUE, GREEN, AMBER, TEAL, LINE, GREY},
     {PURPLE, PINK, BROWN, MOSS, SLATE, PLUM},
     {LINE, AMBER, GREEN, BLUE, TEAL, ORANGE},
   },
   SKINS, KNOT_LOGO,
   {I_GEAR_A, I_GEAR_B, I_HAMMER_A, I_HAMMER_B, I_ASK, I_CHECK, I_CROSS, I_ZZZ},
-  {nullptr, nullptr, outOfService, nullptr, page, transition, pagerHeight, bar, notice, nullptr},
+  {nullptr, nullptr, outOfService, nullptr, page, transition, pagerHeight, bar, nullptr},
   // The squad scene's error session holds the focus for 10 s: settle past it, then four focus turns.
   {{12000, 14400, 10}, {0, 0, 0}, {0, 0, 0}},
 };

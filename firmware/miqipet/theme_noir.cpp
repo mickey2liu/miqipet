@@ -171,13 +171,12 @@ static void scanlines(unsigned long) {
 }
 
 const Theme THEME_NOIR = {
-  2, "noir", "午夜", "深夜霓虹，暗场里只亮状态", 0x38E4FF, 1, 4, 0,
+  2, "noir", "午夜", "深夜霓虹，暗场里只亮状态", 0x38E4FF, 4, 0,
   {
     PANEL, INK, WASH, RED,                 // bg gap waitFlash errorFrame
     PLATE, PAPER, PAPER, CYAN, CYAN,       // plate tileBorder text tag more
     INK, CYAN, RGB(64, 66, 110),           // pagerBg pagerOn pagerOff
     SLATE, PANEL,                          // smoke sleepTarget
-    PLATE, AMBER,                          // toastBg toastText
     {SLATE, CYAN, LIME, AMBER, PAPER, RED, DUSK},
     {RGB(255, 140, 60), CYAN, MAGENTA, RGB(170, 130, 255), RGB(210, 170, 110), LIME},
     {CYAN, MAGENTA, LIME, AMBER, PAPER, RGB(170, 130, 255)},

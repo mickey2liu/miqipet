@@ -171,6 +171,8 @@ def show_deck(deck, show: bool, level: str) -> None:
         import desktop_win
         if not desktop_win.show_pet(deck, show):
             (deck.show if show else deck.hide)()
+        elif show and level == "desktop":
+            desktop_win.send_to_back(deck)   # showing leaves it where it was in the z-order
     elif LINUX:
         import desktop_linux
         desktop_linux.show_pet(deck, show)

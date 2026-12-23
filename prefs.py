@@ -1,5 +1,5 @@
 """The files the desktop app keeps in the config folder: desktop.json (the pet's preferences), and the
-two shared contracts with the plugin, config.json's daemon_argv (hook.py) and hook-exe (hook.sh).
+contract shared with the plugin, hook-exe (hook.sh).
 Split out of app.py."""
 
 from __future__ import annotations
@@ -100,31 +100,17 @@ def save_prefs(prefs: dict) -> None:
             log(f"cannot save {PREFS_PATH}: {e}")
 
 
-def write_daemon_argv() -> None:
-    """config.json's `daemon_argv` is a shared contract with the repository's hook.py: an argv that
-    starts the daemon when there is no uv. Only the frozen app writes it, as [this executable,
-    "--daemon"]; a checkout removes a stale one so hook.py goes back to running daemon.py itself.
-    The other keys (serial_port, last_sent, ...) are kept; an unreadable file is left alone."""
+def drop_daemon_argv() -> None:
+    """Takes `daemon_argv` out of config.json: earlier versions wrote it there for hooks that started
+    the daemon themselves. The other keys are kept; an unreadable file is left alone."""
     path = core.config_path()
     try:
         config = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        config = {}
-    except (OSError, ValueError) as e:
-        log(f"not touching {path}: {e}")
+    except (OSError, ValueError):
         return
-    if not isinstance(config, dict):
-        log(f"not touching {path}: not a JSON object")
+    if not isinstance(config, dict) or "daemon_argv" not in config:
         return
-    wanted = [sys.executable, "--daemon"] if core.FROZEN else None
-    if wanted is None:
-        if "daemon_argv" not in config:
-            return
-        del config["daemon_argv"]
-    else:
-        if config.get("daemon_argv") == wanted:
-            return
-        config["daemon_argv"] = wanted
+    del config["daemon_argv"]
     try:
         write_atomic(path, json.dumps(config, ensure_ascii=False, indent=2) + "\n")
     except OSError as e:
@@ -134,8 +120,8 @@ def write_daemon_argv() -> None:
 def write_hook_exe() -> None:
     """<config dir>/hook-exe is a shared contract with the repository's hook.sh: one line, the path of
     an executable that runs a hook call as `<it> --hook <args...>`. hook.sh uses it last, when there is
-    no uv and no Python (Windows without Python, a Mac without the Command Line Tools). Same rules as
-    daemon_argv: only the frozen app writes it (sys.executable), every start; a checkout removes it.
+    no uv and no Python (Windows without Python, a Mac without the Command Line Tools). Only the
+    frozen app writes it (sys.executable), every start; a checkout removes it.
     Windows gets forward slashes (C:/Users/.../MiqiPet.exe): Git Bash, which runs hook.sh there, takes
     that form as a path; with backslashes it would look the name up on PATH."""
     path = core.config_path().with_name("hook-exe")

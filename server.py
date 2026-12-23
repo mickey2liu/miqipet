@@ -7,6 +7,7 @@ redirect from https down to http is refused.
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import urllib.error
@@ -87,7 +88,7 @@ def get(url: str, *, max_bytes: int = 1 << 20):
         except ValueError:
             parsed = None
         raise HttpError(e.code, tr("服务器返回 {0}", e.code), parsed) from None
-    except (urllib.error.URLError, OSError, ValueError) as e:
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as e:
         reason = getattr(e, "reason", e)
         raise HttpError(0, tr("连不上服务器：{0}", reason)) from None
 

@@ -8,7 +8,7 @@ const card = document.getElementById('card');
 if (/Windows/.test(navigator.userAgent) || /[?&]flat\b/.test(location.search)) document.documentElement.classList.add('win');
 const screen = await createScreen(document.getElementById('screen'));
 
-// The pet has its own style: the board's cfg lines (theme, rotation, brightness) are not for it
+// The pet's style is the app's preference: a cfg line (the screen's own settings) is not for it
 let mode = { theme: 1, flash: true };
 let demo = null;
 
@@ -88,7 +88,6 @@ window.clawd = {
   feed(line) {
     let obj;
     try { obj = JSON.parse(line); } catch { return; }
-    if (obj.cfg) return;
     if (typeof obj === 'object' && obj) remember(obj);
     screen.feed(line);
   },
@@ -232,7 +231,7 @@ addEventListener('mousemove', e => {   // Windows; on macOS clawd.hover() does t
 });
 addEventListener('mouseleave', () => { hovered = null; showBanner(null); });
 document.addEventListener('mouseout', e => { if (!e.relatedTarget) { hovered = null; showBanner(null); } });
-setInterval(() => { if (hovered && !banner.hidden) showBanner(sessions.get(hovered.id) || hovered); }, 1000);
+setInterval(() => { if (hovered && !banner.hidden && toastUntil <= Date.now()) showBanner(sessions.get(hovered.id) || hovered); }, 1000);
 
 addEventListener('mousedown', e => { if (e.button === 0) pressAt = pressOnAsk(e) || hitAt(e); });
 addEventListener('mouseup', e => {

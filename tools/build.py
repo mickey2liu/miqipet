@@ -47,7 +47,6 @@ THUMBS_OUT = APP / "web" / "previews"
 SITE_OUT = APP / "site" / "clawd.js"           # --site: the themes of THEME_TABLE_SITE
 SITE_STAMP = SITE_OUT.with_name("clawd.stamp")
 SITE_THUMBS = APP / "site" / "previews"
-BOARD_THUMBS = APP / "web" / "board"          # every theme's squad.png: the board's themes on the 设备 / styles pages
 EXPORTS = ["_clawd_begin", "_clawd_feed", "_clawd_step", "_clawd_frame", "_clawd_alert", "_clawd_theme",
            "_clawd_gaze", "_clawd_hit"]
 RUNTIME = ["ccall", "HEAPU16"]
@@ -80,10 +79,10 @@ def site_keys() -> set:
 
 
 def thumbnail_outputs(site: bool) -> dict:
-    """{output file: bytes}. web/previews/ (the settings window's and the menu's style list) and
-    web/board/ (the board's themes) are firmware/previews/'s manifest and squad sheets, every theme;
-    with site, site/previews/ is the same for the themes of THEME_TABLE_SITE only."""
-    out = {folder / src.relative_to(THUMBS): src.read_bytes() for folder in (BOARD_THUMBS, THUMBS_OUT) for src in thumbnails()}
+    """{output file: bytes}. web/previews/ (the settings window's and the menu's style list) is
+    firmware/previews/'s manifest and squad sheets, every theme; with site, site/previews/ is the
+    same for the themes of THEME_TABLE_SITE only."""
+    out = {THUMBS_OUT / src.relative_to(THUMBS): src.read_bytes() for src in thumbnails()}
     if site:
         manifest = json.loads((THUMBS / "manifest.json").read_text(encoding="utf-8"))
         chosen = dict(manifest, themes=[t for t in manifest["themes"] if t["key"] in site_keys()])
@@ -95,7 +94,7 @@ def thumbnail_outputs(site: bool) -> dict:
 
 
 def thumbnail_folders(site: bool) -> tuple:
-    return (THUMBS_OUT, BOARD_THUMBS, SITE_THUMBS) if site else (THUMBS_OUT, BOARD_THUMBS)
+    return (THUMBS_OUT, SITE_THUMBS) if site else (THUMBS_OUT,)
 
 
 def copy_thumbnails(site: bool) -> None:
@@ -112,16 +111,17 @@ def sources(render):
     lib = render.find_libraries()
     libs = [lib / render.LIB_NAMES[0] / "Adafruit_GFX.cpp", lib / render.LIB_NAMES[1] / "src" / "U8g2_for_Adafruit_GFX.cpp",
             lib / render.LIB_NAMES[1] / "src" / "u8g2_fonts.c"]
-    own = [HERE / "wasm_main.cpp", Path(__file__), *sorted((PREVIEW / "shim").rglob("*.h")),
+    own = [HERE / "wasm_main.cpp", Path(__file__), PREVIEW / "render.py", *sorted((PREVIEW / "shim").rglob("*.h")),
            *sorted(FIRMWARE.glob("*.ino")), *sorted(FIRMWARE.glob("*.h")), *sorted(FIRMWARE.glob("*.cpp")),
            *thumbnails()]
     return lib, libs, own
 
 
 def stamp_text(render) -> str:
-    """The sketch and our own files by content; the libraries by their path, which carries no
-    version: Arduino's library folder is the same for every version, so name the files' hashes."""
-    _, libs, own = sources(render)
+    """The sketch and our own files by content (render.py for its compiler flags); the libraries
+    by their path, which carries no version: Arduino's library folder is the same for every
+    version, so name the files' hashes, and one hash per library over all its headers."""
+    lib, libs, own = sources(render)
     lines = []
     for path in [*own, *libs]:
         if path.is_relative_to(APP):
@@ -129,6 +129,11 @@ def stamp_text(render) -> str:
         else:
             rel = path.name
         lines.append(f"{hashlib.sha1(path.read_bytes()).hexdigest()}  {rel}")
+    for name in render.LIB_NAMES:
+        digest = hashlib.sha1()
+        for header in sorted(p for p in (lib / name).rglob("*") if p.suffix in (".h", ".hpp") and p.is_file()):
+            digest.update(header.relative_to(lib / name).as_posix().encode() + b"\0" + header.read_bytes())
+        lines.append(f"{digest.hexdigest()}  {name}/**/*.h")
     return "\n".join(lines) + "\n"
 
 
@@ -251,7 +256,7 @@ def main() -> None:
         copy_thumbnails(args.site)
         stamp = f"# {version}\n" + stamp_text(render)
         STAMP.write_text(stamp)
-        print(f"wrote web/clawd.js: {OUT.stat().st_size / 1024:.1f} KB, every theme; web/previews/, web/board/: every theme")
+        print(f"wrote web/clawd.js: {OUT.stat().st_size / 1024:.1f} KB, every theme; web/previews/: every theme")
         if args.site:
             SITE_STAMP.write_text(stamp)
             print(f"wrote site/clawd.js: {SITE_OUT.stat().st_size / 1024:.1f} KB; site/previews/: {len(site_keys())} themes")

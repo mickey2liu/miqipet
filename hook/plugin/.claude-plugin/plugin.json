@@ -1,7 +1,7 @@
 {
   "name": "miqipet",
-  "description": "MiqiPet: shows each coding session as a desk pet, on the desktop and on the ESP32 desk screen (Claude Code).",
-  "version": "0.5.10",
+  "description": "MiqiPet: shows each coding session as a desk pet on the desktop (Claude Code).",
+  "version": "0.5.12",
   "author": {
     "name": "MiqiPet"
   }

@@ -114,13 +114,12 @@ static_assert(sizeof(SKINS) / sizeof(SKINS[0]) == SKIN_COUNT, "every theme carri
 #define MOSS    RGB(90, 140, 40)
 
 const Theme THEME_CLASSIC = {
-  1, "classic", "经典", "奶油色桌面，小队的原始模样", 0xDA7756, 1, 4, 0,   // id key name tagline glow minFw perPage pageMs
+  1, "classic", "经典", "奶油色桌面，小队的原始模样", 0xDA7756, 4, 0,   // id key name tagline glow perPage pageMs
   {
     CREAM, DIVIDER, YELLOW, RED,          // bg gap waitFlash errorFrame
     INK, INK, INK, INK, INK,              // plate tileBorder text tag more
     DIVIDER, WHITE, SLEEPY,               // pagerBg pagerOn pagerOff
     SLEEPY, BLACK,                        // smoke sleepTarget
-    INK, YELLOW,                          // toastBg toastText
     {RGB(150, 150, 150), RGB(40, 110, 240), RGB(30, 170, 70), YELLOW, WHITE, RED, SLEEPY},
     {ORANGE, TEAL, PINK, PURPLE, BROWN, MOSS},
     {ORANGE, TEAL, PINK, PURPLE, BROWN, MOSS},

@@ -18,16 +18,16 @@ Claude Code、Codex、Cursor 这些工具在思考、在干活、在等你点头
 
 <table>
   <tr>
-    <td align="center"><img src="hardware/images/themes/classic.gif" width="180" alt="经典" /><br />经典</td>
-    <td align="center"><img src="hardware/images/themes/noir.gif" width="180" alt="午夜" /><br />午夜</td>
-    <td align="center"><img src="hardware/images/themes/phosphor.gif" width="180" alt="荧光终端" /><br />荧光终端</td>
-    <td align="center"><img src="hardware/images/themes/arcade.gif" width="180" alt="街机" /><br />街机</td>
+    <td align="center"><img src="images/themes/classic.gif" width="180" alt="经典" /><br />经典</td>
+    <td align="center"><img src="images/themes/noir.gif" width="180" alt="午夜" /><br />午夜</td>
+    <td align="center"><img src="images/themes/phosphor.gif" width="180" alt="荧光终端" /><br />荧光终端</td>
+    <td align="center"><img src="images/themes/arcade.gif" width="180" alt="街机" /><br />街机</td>
   </tr>
   <tr>
-    <td align="center"><img src="hardware/images/themes/stage.gif" width="180" alt="剧场" /><br />剧场</td>
-    <td align="center"><img src="hardware/images/themes/metro.gif" width="180" alt="地铁线路" /><br />地铁线路</td>
-    <td align="center"><img src="hardware/images/themes/tower.gif" width="180" alt="深夜公寓" /><br />深夜公寓</td>
-    <td align="center"><img src="hardware/images/themes/aquarium.gif" width="180" alt="水族箱" /><br />水族箱</td>
+    <td align="center"><img src="images/themes/stage.gif" width="180" alt="剧场" /><br />剧场</td>
+    <td align="center"><img src="images/themes/metro.gif" width="180" alt="地铁线路" /><br />地铁线路</td>
+    <td align="center"><img src="images/themes/tower.gif" width="180" alt="深夜公寓" /><br />深夜公寓</td>
+    <td align="center"><img src="images/themes/aquarium.gif" width="180" alt="水族箱" /><br />水族箱</td>
   </tr>
 </table>
 
@@ -73,8 +73,8 @@ MiqiPet 只在检查和下载更新时联网。检查更新时向更新服务器
 
 Copyright © 2026 MiqiPet
 
-MiqiPet 的代码、固件和内置样式以 [GNU 通用公共许可证第 3 版](LICENSE)（GPL-3.0-only）发布。
+MiqiPet 的代码和内置样式以 [MIT 许可证](LICENSE)发布。
 
-- 「MiqiPet」这个名字和图标不在 GPL 授权范围内：基于本仓库发布的修改版，请换一个名字和图标。
-- Claude Code、Codex、Cursor 等第三方名称和标志归各自所有者。它们出现在 MiqiPet 里只是为了标明接入的是哪个工具，MiqiPet 与这些公司没有关联，这些名称和标志也不在 GPL 授权范围内。
+- 「MiqiPet」这个名字和图标不在 MIT 许可证的授权范围内：基于本仓库发布的修改版，请换一个名字和图标。
+- Claude Code、Codex、Cursor 等第三方名称和标志归各自所有者。它们出现在 MiqiPet 里只是为了标明接入的是哪个工具，MiqiPet 与这些公司没有关联，这些名称和标志也不在 MIT 许可证的授权范围内。
 - 用到的第三方组件和它们的许可证见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。

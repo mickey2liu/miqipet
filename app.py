@@ -10,18 +10,15 @@
     uv run app.py --daemon        be the daemon: runs the repository's daemon.py in this process
     uv run app.py --hook <args>   be one hook call: runs hook/plugin/scripts/hook.py <args> in this process
 
-The pet runs the real firmware as WebAssembly (web/clawd.js) and is fed by the daemon:
-this app subscribes to it ({"sub":"viewer"}) and gets a copy of every line the board gets. With
-no daemon it starts one with MIQIPET_KEEP_RUNNING=1, which runs without a board.
+The pet's screen is the code in firmware/miqipet/ compiled to WebAssembly (web/clawd.js), fed by the
+daemon: this app subscribes to it ({"sub":"viewer"}) and gets a copy of every line the hooks send.
+With no daemon it starts one (MIQIPET_KEEP_RUNNING=1).
 
-The pet has its own style and ignores the board's cfg lines; the physical board (Buddy) is managed
-from the settings window's device page (hardware.py), behind the server's "buddy" feature switch. The daemon and
-the hooks are in hook/ (core.HOOK; in a frozen PyInstaller build, the snapshot bundled at
+The daemon and the hooks are in hook/ (core.HOOK; in a frozen PyInstaller build, the snapshot bundled at
 core.BASE/miqipet-plugin by tools/bundle_repo.py).
 
 Frozen build (core.FROZEN): there is no uv and maybe no Python on the machine, so the daemon is
-started as `<this executable> --daemon` (by spawn_viewer_daemon, and by hook.py through the
-daemon_argv key this app writes into ~/.miqipet/config.json), the login item runs
+started as `<this executable> --daemon` (by spawn_viewer_daemon), the login item runs
 `<this executable> --background`, and log() also appends to <config dir>/desktop.log.
 
 Every style is built in: web/clawd.js carries all of the firmware's themes and the pet's style is
@@ -125,18 +122,17 @@ if LINUX:
 
 import webview  # noqa: E402
 
-import hardware  # noqa: E402
 import server  # noqa: E402
 import updater  # noqa: E402
 
 from alerts import Alerts  # noqa: E402
 from approvals import Approvals  # noqa: E402
 from applog import DESKTOP_LOG, hook_exceptions, log  # noqa: E402
-from control import APP_PORTFILE, ask_running_instance, serve_control  # noqa: E402
+from control import APP_PORTFILE, ask_running_instance, hold_instance_lock, serve_control  # noqa: E402
 from daemon_link import follow_daemon  # noqa: E402
 from login_item import ensure_launcher, login_enabled, migrate_login_item  # noqa: E402
 from prefs import (DEFAULT_PREFS, LEVELS, PKG_THEME, PREFS_PATH, load_prefs, save_prefs,  # noqa: E402
-                   write_daemon_argv, write_hook_exe)
+                   drop_daemon_argv, write_hook_exe)
 from webapi import DeckApi, PetApi, SettingsApi  # noqa: E402
 from webserve import StaticHandler, build_allowlist  # noqa: E402
 from appdefs import REFRESH_EVERY_S, load_themes  # noqa: E402
@@ -177,7 +173,6 @@ class DesktopApp(WindowsMixin, DeckMixin, MenuMixin, SessionsMixin):
         self.settings_api = SettingsApi(self)
         self.updater = updater.Updater(on_change=self.refresh_menu, log=log, quit=self.quit,
                                        auto=lambda: self.prefs["update_auto"])
-        hardware.log_sink = log   # flashing lines into desktop.log
         theme = self.valid_theme(self.prefs["theme"]) or 1   # an old "pkg:<key>" becomes its built-in id
         if theme != self.prefs["theme"]:
             self.prefs["theme"] = theme
@@ -188,7 +183,6 @@ class DesktopApp(WindowsMixin, DeckMixin, MenuMixin, SessionsMixin):
         self.notified: dict = {}       # (session, level) -> monotonic time of the last notification
         self.daemon_connected = False
         self.daemon_socket = None
-        self.control_port = 0
         self.pet = None
         self.deck = None               # secondary-display Command Deck window (created lazily on demand)
         self.deck_lock = threading.Lock()
@@ -203,8 +197,6 @@ class DesktopApp(WindowsMixin, DeckMixin, MenuMixin, SessionsMixin):
         self.deck_dismissed_sig = None   # non-primary display ids dismissed during deck_auto until replug
         self.deck_restore_fg = None      # Windows: foreground HWND to restore after initial deck show
         self._pet_hidden_for_preview = False   # hide overlapping primary floating pet while primary preview is on
-        self.deck_queue: list = []
-        self.deck_queue_lock = threading.Lock()
         self.last_displays: list = []
         self.last_display_sig = None
         self.screen_change_timer = None
@@ -334,12 +326,10 @@ class DesktopApp(WindowsMixin, DeckMixin, MenuMixin, SessionsMixin):
     # ── state for the settings page and the menu ──
 
     def settings_state(self) -> dict:
-        level, count, waiting = self.alerts.summary()
         return {"themes": self.themes,
                 "version": server.APP_VERSION, "update": self.updater.status(),
                 "pet": self.prefs, "deck": self.displays_state(), "login": login_enabled(), "daemon": self.daemon_connected,
-                "sessions": count, "waiting": waiting, "alert": level, "platform": sys.platform,
-                "repo": str(core.HOOK) if core.HOOK else None, "buddy": hardware.enabled(),
+                "platform": sys.platform,
                 "notify_permission": self.notify_permission(), "ax_trusted": self.ax_trusted()}
 
     @staticmethod
@@ -390,11 +380,12 @@ class DesktopApp(WindowsMixin, DeckMixin, MenuMixin, SessionsMixin):
     def tick(self) -> None:
         while True:
             time.sleep(REFRESH_EVERY_S)
-            self.alerts.refresh()
-            self.end_dead_sessions()
-            self.approvals.sweep()
-            if hardware.enabled() and hardware.refresh_menu_status():   # the board's line in the menu
-                self.refresh_menu()
+            try:
+                self.alerts.refresh()
+                self.end_dead_sessions()
+                self.approvals.sweep()
+            except Exception as e:   # noqa: BLE001  one bad round must not stop the refresh for good
+                log(f"tick: {e!r}")
 
     def prepare_terminate(self) -> None:
         """OS-initiated termination on macOS (⌘Q, restart/logout, AppleScript quit): runs on the
@@ -494,15 +485,26 @@ class DesktopApp(WindowsMixin, DeckMixin, MenuMixin, SessionsMixin):
         self.quit()
 
 
+INSTANCE_WAIT_S = 15   # an app that holds the lock opens its control port within this (first start: uv installs)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="MiqiPet desktop app")
     parser.add_argument("--background", action="store_true", help="start without opening the settings window")
     parser.add_argument("--settings", action="store_true", help="open the settings window")
     parser.add_argument("--daemon", action="store_true", help="run the daemon in this process (handled above)")
     args = parser.parse_args()
-    if ask_running_instance("settings" if args.settings or not args.background else "ping"):
+    command = "settings" if args.settings or not args.background else "ping"
+    if ask_running_instance(command):
         return   # already running: it opened its settings window
-    write_daemon_argv()
+    if not hold_instance_lock():
+        # Another one is starting up: once its control port is open it takes the command
+        for _ in range(INSTANCE_WAIT_S * 2):
+            time.sleep(0.5)
+            if ask_running_instance(command):
+                break
+        return
+    drop_daemon_argv()
     write_hook_exe()
     DesktopApp(args).run()
 

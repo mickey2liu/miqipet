@@ -74,7 +74,11 @@ class Approvals:
     # ── from the menu ──
 
     def decide(self, ask_id: str, choice: str) -> None:
-        """choice: "allow", "always" (allow, and keep the rule the CLI suggested) or "deny"."""
+        """choice: "allow", "always" (allow, and keep the rule the CLI suggested) or "deny". Anything
+        else leaves the request waiting: an answer is only ever what the user picked."""
+        if choice not in ("allow", "always", "deny"):
+            log(f"approval {ask_id}: unknown choice {choice!r} ignored")
+            return
         with self.lock:
             entry = self.pending.pop(str(ask_id), None)
         if entry is None:
@@ -89,7 +93,7 @@ class Approvals:
             sent = False   # the hook is gone: the terminal answered, or the CLI ended
         self._close(entry["conn"])
         log(f"approval {entry['id']} {choice}{'' if sent else ' (too late, the hook is gone)'}")
-        word = {"allow": tr("已允许"), "always": tr("已始终允许"), "deny": tr("已拒绝")}.get(choice, tr("已允许"))
+        word = {"allow": tr("已允许"), "always": tr("已始终允许"), "deny": tr("已拒绝")}[choice]
         text = f"{word} {entry['tool']}" if sent else tr("终端里已经处理过了")
         self.app.pet_toast(text)
         self.app.deck_toast(text)
@@ -113,7 +117,7 @@ class Approvals:
             obj = json.loads(line)
         except ValueError:
             return
-        if not isinstance(obj, dict) or "cfg" in obj:
+        if not isinstance(obj, dict):
             return
         sid = str(obj.get("session") or "default")
         agent = obj.get("agent") or ""

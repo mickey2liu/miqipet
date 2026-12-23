@@ -1,41 +1,30 @@
-// The real firmware sketch as WebAssembly, for the desktop pet and the settings preview.
+// The sketch (the pet's screen, firmware/miqipet/) as WebAssembly, for the desktop pet and the settings preview.
 // Same shim as tools/preview/harness.cpp; the difference is who drives the clock: the page sets
 // g_host_ms from performance.now() before every loop(), so the sketch's own delay() (which only
 // advances the virtual clock) is overwritten on the next step.
 //
 //   clawd_begin()          setup()
-//   clawd_feed(line)       one NDJSON line, as if it came over the serial port
+//   clawd_feed(line)       one NDJSON line for the sketch
 //   clawd_step(ms)         set the clock, run loop() once; 1 when it pushed a new frame
 //   clawd_frame()          the 240x240 RGB565 frame buffer of the last push
 //   clawd_alert()          the most urgent alerting session: 0 none, else (mood << 16) | RGB565 of
 //                          the theme's colour for it (error beats waiting), for the pet's border
-//   clawd_theme(id)        switch theme without the on-screen notice a cfg line shows (the style
-//                          preview and a pet with its own style); unknown ids fall back to theme 1
+//   clawd_theme(id)        switch theme; unknown ids fall back to theme 1
 //   clawd_gaze(x, y)       where the squad looks, -1..1 on each axis (y down), 0 0 straight ahead:
 //                          the pet's eyes follow the mouse (app.py reads the mouse, the page can't)
 //   clawd_hit(x, y)        the id of the session drawn under screen pixel (x, y) in the last frame,
 //                          "" when none: the pet's hover banner and click-to-jump. Built from the
-//                          hostCreature() records (theme.h, CLAWD_HOST): drawCreature and arcade's
+//                          hostCreature() records (theme.h): drawCreature and arcade's
 //                          agent() report every creature's torso box; the box is matched to a
 //                          session (or one of its followers) by src, colour and state time. Loose
 //                          on purpose: a near miss within HIT_NEAR px counts, and a page with one
 //                          session answers it anywhere
 #include <Arduino.h>
-#include <SPI.h>
-#include <Preferences.h>
 
 #include <emscripten/emscripten.h>
 
-#include <map>
-#include <string>
-
 unsigned long g_host_ms = 0;
 HostSerial Serial;
-HostSPI SPI;
-int g_host_rotation = -1;
-int g_host_blk_pin = -1, g_host_blk_duty = -2, g_host_blk_bits = 0;
-std::map<std::string, uint8_t> g_host_nvs;
-int g_host_nvs_writes = 0;
 
 static const uint16_t* g_frame = nullptr;
 static bool g_pushed = false;

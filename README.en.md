@@ -20,16 +20,16 @@ The captions in the demo are in Chinese: sessions shown live, a reminder when on
 
 <table>
   <tr>
-    <td align="center"><img src="hardware/images/themes/classic.gif" width="180" alt="Classic" /><br />Classic</td>
-    <td align="center"><img src="hardware/images/themes/noir.gif" width="180" alt="Noir" /><br />Noir</td>
-    <td align="center"><img src="hardware/images/themes/phosphor.gif" width="180" alt="Phosphor" /><br />Phosphor</td>
-    <td align="center"><img src="hardware/images/themes/arcade.gif" width="180" alt="Arcade" /><br />Arcade</td>
+    <td align="center"><img src="images/themes/classic.gif" width="180" alt="Classic" /><br />Classic</td>
+    <td align="center"><img src="images/themes/noir.gif" width="180" alt="Noir" /><br />Noir</td>
+    <td align="center"><img src="images/themes/phosphor.gif" width="180" alt="Phosphor" /><br />Phosphor</td>
+    <td align="center"><img src="images/themes/arcade.gif" width="180" alt="Arcade" /><br />Arcade</td>
   </tr>
   <tr>
-    <td align="center"><img src="hardware/images/themes/stage.gif" width="180" alt="Stage" /><br />Stage</td>
-    <td align="center"><img src="hardware/images/themes/metro.gif" width="180" alt="Metro" /><br />Metro</td>
-    <td align="center"><img src="hardware/images/themes/tower.gif" width="180" alt="Tower" /><br />Tower</td>
-    <td align="center"><img src="hardware/images/themes/aquarium.gif" width="180" alt="Aquarium" /><br />Aquarium</td>
+    <td align="center"><img src="images/themes/stage.gif" width="180" alt="Stage" /><br />Stage</td>
+    <td align="center"><img src="images/themes/metro.gif" width="180" alt="Metro" /><br />Metro</td>
+    <td align="center"><img src="images/themes/tower.gif" width="180" alt="Tower" /><br />Tower</td>
+    <td align="center"><img src="images/themes/aquarium.gif" width="180" alt="Aquarium" /><br />Aquarium</td>
   </tr>
 </table>
 
@@ -77,8 +77,8 @@ Running from source, building and contributing are described in [CONTRIBUTING.md
 
 Copyright © 2026 MiqiPet
 
-MiqiPet's code, firmware and built-in styles are released under the [GNU General Public License, version 3](LICENSE) (GPL-3.0-only).
+MiqiPet's code and built-in styles are released under the [MIT License](LICENSE).
 
-- The name "MiqiPet" and its icon are not covered by the GPL: a modified version published from this repository needs another name and icon.
-- Claude Code, Codex, Cursor and other third-party names and logos belong to their owners. They appear in MiqiPet only to identify the tools it connects to. MiqiPet is not affiliated with these companies, and these names and logos are not covered by the GPL.
+- The name "MiqiPet" and its icon are not covered by the MIT License: a modified version published from this repository needs another name and icon.
+- Claude Code, Codex, Cursor and other third-party names and logos belong to their owners. They appear in MiqiPet only to identify the tools it connects to. MiqiPet is not affiliated with these companies, and these names and logos are not covered by the MIT License.
 - Third-party components and their licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

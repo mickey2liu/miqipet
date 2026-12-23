@@ -1,18 +1,19 @@
 #!/usr/bin/env -S uv run --script
 # /// script
-# requires-python = ">=3.12"
+# requires-python = ">=3.9"
 # dependencies = []
 # ///
-# The 3.12 above is only what `uv run` picks (same as daemon.py); the code itself
-# must stay runnable on Python 3.9: hook.sh falls back to the system python3 and
-# hooks-dsh.json runs `python3 hook.py` directly. No 3.10+ syntax or stdlib here.
-"""MiqiPet hook — maps CLI hook events to ESP32 states via TCP.
+# 3.9 is what the code is written for, and what `uv run` may pick: any interpreter
+# already on the machine will do, nothing has to be downloaded for a hook. hook.sh
+# falls back to the system python3 and hooks-dsh.json runs `python3 hook.py`
+# directly. No 3.10+ syntax or stdlib here.
+"""MiqiPet hook: maps CLI hook events to the pet's states and sends them to the daemon over TCP.
 
 Receives hook JSON on stdin (from Claude Code / Codex CLI / WorkBuddy /
 DeepSeek Harness / Cursor / Qoder / Antigravity), looks up the event in EVENT_TO_STATE, then opens a
 short TCP connection to the daemon and sends a single NDJSON line tagged with
-the session it came from. On SessionStart, spawns the daemon detached if it is
-not already running. Pure stdlib (no third-party deps) so uv run is fast
+the session it came from. The desktop app starts the daemon; with no app running there is
+nothing to send to and the hook does nothing. Pure stdlib (no third-party deps) so uv run is fast
 (~80-200ms cached), and it runs on the python3 macOS ships (3.9): hook.sh next
 to this file falls back to that when uv is not on PATH, and DeepSeek Harness
 uses it directly (uv cannot init its cache in that sandbox).
@@ -42,12 +43,6 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-
-# The port alone, written by daemons from before daemon.port (see read_endpoint)
-LEGACY_PORTFILE = Path(tempfile.gettempdir()) / "miqipet.port"
-LOGFILE = Path(tempfile.gettempdir()) / "miqipet-daemon.log"
-LOG_MAX_BYTES = 1024 * 1024   # moved to miqipet-daemon.log.1 when a daemon is started over it
-DAEMON = Path(__file__).parent / "daemon.py"
 
 EVENT_TO_STATE = {
     "SessionStart":       "idle",
@@ -90,7 +85,7 @@ WAITING_NOTIFICATIONS = {"permission_prompt", "elicitation_dialog"}
 
 SOURCES = {"codex": "CX", "dsh": "DS", "cursor": "CU", "qoder": "QD", "antigravity": "AG"}   # argv[1] -> src
 
-MAX_DEVICE_FOLLOWERS = 12  # MAX_FOLLOWERS in the firmware; older goodbyes have nothing to remove
+MAX_SCREEN_FOLLOWERS = 12  # MAX_FOLLOWERS of the screen (firmware/miqipet); older goodbyes have nothing to remove
 
 # What sits between this hook and the CLI that ran it: the shells of the hook command, uv, Python
 WRAPPERS = ("sh", "bash", "zsh", "dash", "ksh", "fish", "env", "uv", "uvx")
@@ -286,7 +281,7 @@ def detect_shared_source() -> str:
 
 
 def session_fields(payload: dict, source: str, tail: list[str]) -> dict:
-    """Short identity for the device (labels are cut to fit its 320-byte lines)."""
+    """Short identity for the screen (labels are cut to fit its 320-byte lines)."""
     cwd = payload_cwd(payload, source)
     if source == "cursor":
         raw_id = payload.get("conversation_id") or payload.get("session_id") or cwd
@@ -319,8 +314,8 @@ def _short_path(raw: str) -> str:
 
 def tool_detail(payload: dict) -> str:
     """Short human-readable summary of what a tool call is acting on (file path, command, query),
-    for the desktop Command Deck's live event feed. Stored under `x.detail` (stripped before the
-    board, so ESP32's 320-byte lines are untouched). Pure best-effort, Python 3.9 compatible."""
+    for the desktop Command Deck's live event feed. Stored under `x.detail` ("x" does not count
+    toward the screen's 320-byte lines). Pure best-effort, Python 3.9 compatible."""
     raw = payload.get("tool_input")
     if raw is None and isinstance(payload.get("toolCall"), dict):
         tc = payload["toolCall"]
@@ -451,8 +446,8 @@ def place_fields(env) -> dict:
 # desktop pet uses it to bring that terminal / IDE back when a creature is clicked. Without it,
 # TERM_PROGRAM names the terminal (Apple_Terminal, iTerm.app, vscode, WezTerm, ghostty, tmux...).
 def desktop_fields(payload: dict, source: str, tail: list[str], session: str, src: str, event: str) -> dict:
-    """Where the session lives, for the desktop pet only ("x": the daemon strips it before the board,
-    so the board's 320-byte lines stay as they were). cwd: the full working directory; pid: the
+    """Where the session lives, for the app's pages ("x": taken off before a line is fed to the screen,
+    so it does not count toward the screen's 320-byte lines). cwd: the full working directory; pid: the
     CLI's process (cli_pid; this hook's parent when that cannot be told); live: 1 when pid is the
     CLI's and the session ends with it; term: the app the session runs in (a macOS bundle id, else TERM_PROGRAM);
     tty / iterm: the tab, for Terminal.app (its tty) and iTerm2 (ITERM_SESSION_ID); hc, tmux,
@@ -494,8 +489,8 @@ def journal_stamp(session: str) -> Path:
 def finished_workflow_agents(payload: dict, session: str) -> list[str]:
     """Workflow subagents fire no SubagentStop; their journal is the only end signal.
 
-    CLI-internal, so best-effort: the device times followers out anyway. Hook runs
-    race on the stamp, which at worst repeats a goodbye the device ignores.
+    CLI-internal, so best-effort: the screen times followers out anyway. Hook runs
+    race on the stamp, which at worst repeats a goodbye the screen ignores.
     """
     finished: list[str] = []
     try:
@@ -528,7 +523,7 @@ def finished_workflow_agents(payload: dict, session: str) -> list[str]:
             os.replace(scratch, stamp)
     except (OSError, ValueError, AttributeError):
         pass
-    return finished[-MAX_DEVICE_FOLLOWERS:]
+    return finished[-MAX_SCREEN_FOLLOWERS:]
 
 
 def background_subagents(payload: dict) -> bool:
@@ -625,30 +620,15 @@ def ask_desktop(payload: dict, message: dict, tool: str) -> str | None:
     return json.dumps({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}})
 
 
-def read_endpoint() -> tuple[int, str | None] | None:
+def read_endpoint() -> tuple[int, str] | None:
     """(port, token) from the daemon's portfile, <config dir>/daemon.port: the port on line 1, the
-    token on line 2. Without it, a daemon from before it: <tempdir>/miqipet.port, the port alone."""
-    for path in (config_path().with_name("daemon.port"), LEGACY_PORTFILE):
-        try:
-            lines = path.read_text(encoding="utf-8").splitlines()
-            port = int(lines[0].strip())
-        except (OSError, ValueError, IndexError):
-            continue
-        if 0 < port < 65536:
-            token = lines[1].strip() if len(lines) > 1 and lines[1].strip() else None
-            return port, token
-    return None
-
-
-def probe_daemon() -> bool:
-    endpoint = read_endpoint()
-    if endpoint is None:
-        return False
+    token every line must carry on line 2. None with no daemon running (it removes the file)."""
     try:
-        with socket.create_connection(("127.0.0.1", endpoint[0]), timeout=0.1):
-            return True
-    except OSError:
-        return False
+        lines = config_path().with_name("daemon.port").read_text(encoding="utf-8").splitlines()
+        port, token = int(lines[0].strip()), lines[1].strip()
+    except (OSError, ValueError, IndexError):
+        return None
+    return (port, token) if 0 < port < 65536 and token else None
 
 
 def config_path() -> Path:
@@ -661,74 +641,6 @@ def config_path() -> Path:
         return Path(pwd.getpwuid(os.getuid()).pw_dir) / ".miqipet" / "config.json"
     except (ImportError, KeyError, AttributeError):
         return Path.home() / ".miqipet" / "config.json"
-
-
-def configured_daemon_argv() -> list[str] | None:
-    """`daemon_argv` from the config: how the packaged desktop app wants the daemon started.
-
-    The desktop app writes it only when it runs as a bundle (it has no uv to
-    offer); a dev checkout removes it. Ignored unless argv[0] is an existing
-    file, so a stale path after an uninstall falls back to daemon.py.
-    """
-    try:
-        argv = json.loads(config_path().read_text(encoding="utf-8")).get("daemon_argv")
-        if isinstance(argv, list) and argv and all(isinstance(a, str) for a in argv) and Path(argv[0]).is_file():
-            return argv
-    except (OSError, ValueError, AttributeError):
-        pass
-    return None
-
-
-def spawn_detached(argv: list[str], log_fh) -> None:
-    if sys.platform == "win32":
-        CREATE_NO_WINDOW = 0x08000000
-        DETACHED_PROCESS = 0x00000008
-        subprocess.Popen(
-            argv,
-            stdout=log_fh,
-            stderr=log_fh,
-            stdin=subprocess.DEVNULL,
-            creationflags=DETACHED_PROCESS | CREATE_NO_WINDOW,
-            close_fds=True,
-        )
-    else:
-        subprocess.Popen(
-            argv,
-            stdout=log_fh,
-            stderr=log_fh,
-            stdin=subprocess.DEVNULL,
-            start_new_session=True,
-            close_fds=True,
-        )
-
-
-def ensure_daemon_running() -> None:
-    if probe_daemon():
-        return
-    # Fallback relies on uv: the shebang on POSIX, `uv run` on Windows.
-    fallback = ["uv", "run", str(DAEMON)] if sys.platform == "win32" else [str(DAEMON)]
-    configured = configured_daemon_argv()
-    candidates = [configured, fallback] if configured else [fallback]
-    try:
-        if LOGFILE.stat().st_size > LOG_MAX_BYTES:   # the daemon trims it too, but only while it runs
-            os.replace(LOGFILE, LOGFILE.with_name(LOGFILE.name + ".1"))
-    except OSError:
-        pass   # missing, or open elsewhere (Windows)
-    try:
-        log_fh = open(LOGFILE, "a", encoding="utf-8", errors="replace")
-    except OSError:
-        return
-    with log_fh:
-        for argv in candidates:
-            try:
-                spawn_detached(argv, log_fh)
-                return
-            except OSError as e:  # missing uv, unreadable executable...; never fail the hook
-                try:
-                    log_fh.write(f"hook: could not start daemon with {argv!r}: {e}\n")
-                    log_fh.flush()
-                except OSError:
-                    pass
 
 
 def read_stdin() -> str:
@@ -775,7 +687,6 @@ def main() -> None:
         return  # can't tell which follower it means; must not touch the main state
 
     if event == "SessionStart":
-        ensure_daemon_running()
         if payload.get("source") == "compact":
             return  # fires mid-turn after compaction; don't drop back to idle
         if args == ["dsh"]:
@@ -783,10 +694,10 @@ def main() -> None:
 
     endpoint = read_endpoint()
     if endpoint is None and not ask:
-        return  # daemon still warming up; next event will catch up
+        return  # no daemon: the desktop app is not running
     tail = transcript_tail(payload, source)
     message = {"state": state, "event": event, "tool": tool, **session_fields(payload, source, tail)}
-    if not agent_id:   # the desktop pet's; the daemon keeps it from the board
+    if not agent_id:   # for the app's pages, not the screen
         message["x"] = desktop_fields(payload, source, tail, message["session"], message["src"], event)
     if event == "SessionEnd":
         message["end"] = True
@@ -806,8 +717,7 @@ def main() -> None:
         ]
     if endpoint is not None:
         port, token = endpoint
-        if token:   # the daemon checks it and takes it off before anything is forwarded
-            lines = [{**m, "token": token} for m in lines]
+        lines = [{**m, "token": token} for m in lines]   # the daemon checks it and takes it off before forwarding
         data = "".join(json.dumps(m, ensure_ascii=False) + "\n" for m in lines)
         try:
             with socket.create_connection(("127.0.0.1", port), timeout=0.3) as s:
@@ -822,4 +732,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as e:   # noqa: BLE001  a hook never fails the agent's action: exit 0, stdout left alone
+        sys.stderr.write(f"miqipet hook: {e!r}\n")

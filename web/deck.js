@@ -17,6 +17,11 @@ const STATE_TEXT = {
   sleeping: tr('睡着了'),
 };
 
+// A line's state as the page keeps it: one of the protocol's, else '' (a line with a state the
+// page does not know changes nothing). Lines come from whatever wrote to the daemon: what is kept of
+// them is checked here, and what is shown of them goes through textContent or escapeHtml()
+const knownState = (value) => (typeof value === 'string' && Object.prototype.hasOwnProperty.call(STATE_TEXT, value) ? value : '');
+
 const LEVEL_TEXT = { normal: tr('普通'), desktop: tr('贴桌面'), top: tr('置顶') };
 
 const SRC_INFO = {
@@ -44,6 +49,7 @@ const TERM_NAMES = {
   'dev.warp.Warp-Stable': 'Warp',
   'net.kovidgoyal.kitty': 'kitty',
   'org.alacritty': 'Alacritty',
+  'dev.herdr.app': 'Herdr',
   'Apple_Terminal': tr('终端'),
   'iTerm.app': 'iTerm2',
   'vscode': 'VS Code',
@@ -94,6 +100,7 @@ let focusedSid = null;      // null = auto grid (auto focus when n===1); string 
 let paused = false;
 let toastTimer = null;
 let demoRunner = null;
+let sessionSeq = 0;   // arrival order of the sessions, for a stable card order
 let urgentTopSid = null;
 let renderQueued = false;
 // Permission requests the app can answer (app.py's push_approvals), oldest first:
@@ -150,7 +157,7 @@ function remember(obj, overrideMeta = null, recordLive = true) {
   }
   const s = sessions.get(id) || {
     id, state: 'idle', tool: '', detail: '', name: '', title: '', src: '', quiet: false,
-    x: null, ctx: null, tps: null, since: now, at: now,
+    x: null, ctx: null, tps: null, since: now, at: now, order: ++sessionSeq,
     followers: new Map(), history: [], timeline: [], tpsHist: [],
   };
   s.at = overrideMeta?.at_ms || now;
@@ -159,17 +166,19 @@ function remember(obj, overrideMeta = null, recordLive = true) {
   if (obj.src) s.src = obj.src;
 
   if (obj.agent) {
-    if (obj.gone) s.followers.delete(obj.agent);
-    else s.followers.set(obj.agent, obj.state || 'working');
+    const agent = String(obj.agent).slice(0, 16);
+    const agentState = knownState(obj.state) || 'working';
+    if (obj.gone) s.followers.delete(agent);
+    else s.followers.set(agent, agentState);
     if (recordLive) {
       pushFeed({
         at_ms: now, sid: id, src: s.src || '', title: s.title || s.name || id,
-        state: obj.state || 'working',
-        detail: obj.gone ? tr('✓ 子代理 #{0} 完成', obj.agent) : tr('+ 派发子代理 #{0}', obj.agent),
+        state: agentState,
+        detail: obj.gone ? tr('✓ 子代理 #{0} 完成', agent) : tr('+ 派发子代理 #{0}', agent),
       });
     }
   } else {
-    const nextState = obj.state || s.state;
+    const nextState = knownState(obj.state) || s.state;
     const nextTool = obj.tool !== undefined ? String(obj.tool || '') : s.tool;
     const prevState = s.state;
     const prevTool = s.tool;
@@ -236,7 +245,7 @@ function remember(obj, overrideMeta = null, recordLive = true) {
 function feedLine(line, fromDemo = false) {
   let obj;
   try { obj = JSON.parse(line); } catch { return; }
-  if (!obj || typeof obj !== 'object' || obj.cfg) return;
+  if (!obj || typeof obj !== 'object') return;
   if (!fromDemo && demoRunner) stopDemo(true);
   remember(obj, null, true);
   screen.feed(line);
@@ -260,7 +269,7 @@ function hydrate(snapshot) {
   for (const line of replay) {
     let obj;
     try { obj = JSON.parse(line); } catch { continue; }
-    if (!obj || typeof obj !== 'object' || obj.cfg) continue;
+    if (!obj || typeof obj !== 'object') continue;
     const sid = String(obj.session || 'default');
     remember(obj, obj.agent ? null : (metaMap[sid] || null), false);
     screen.feed(line);
@@ -418,7 +427,7 @@ function sortedSessions() {
     const pa = ua === 'error' ? -2 : ua === 'waiting' ? -1 : (STATE_PRIORITY[effectiveState(a)] ?? 9);
     const pb = ub === 'error' ? -2 : ub === 'waiting' ? -1 : (STATE_PRIORITY[effectiveState(b)] ?? 9);
     if (pa !== pb) return pa - pb;
-    return (b.at || 0) - (a.at || 0);
+    return a.order - b.order;   // arrival: a card keeps its place while its session works
   });
   return list;
 }
@@ -640,7 +649,7 @@ function buildSessionCard(s, isFocus = false) {
         const row = document.createElement('div');
         row.className = 'hero-row';
         row.dataset.s = fst || 'working';
-        row.innerHTML = `<span class="hero-row__main">${tr('子代理 #{0}', fid)}</span><span class="hero-row__time">${STATE_TEXT[fst] || fst}</span>`;
+        row.innerHTML = `<span class="hero-row__main">${escapeHtml(tr('子代理 #{0}', fid))}</span><span class="hero-row__time">${escapeHtml(STATE_TEXT[fst] || fst)}</span>`;
         subList.append(row);
       }
     } else {
@@ -1138,7 +1147,7 @@ addEventListener('contextmenu', (e) => { e.preventDefault(); api()?.show_menu();
 addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (focusedSid && sessions.size > 1) { focusedSid = null; renderAll(); return; }
-    if (demoRunner && !api()) { stopDemo(false); return; }
+    if (demoRunner) { stopDemo(false); return; }
     api()?.hide_deck();
   }
 });
@@ -1148,13 +1157,13 @@ const DEMO_EVENTS = [
   { t: 100, send: { state: 'working', session: 'd0', name: 'my-app', title: tr('副屏总控台设计'), src: 'CC', event: 'PreToolUse', tool: 'Edit', x: { cwd: '/Users/dev/projects/my-app', term: 'com.googlecode.iterm2', ctx: 184200, tps: 74.2, detail: 'web/deck.css' } } },
   { t: 160, send: { state: 'thinking', session: 'd1', name: 'api-server', title: tr('重构订单缓存层'), src: 'CX', event: 'UserPromptSubmit', x: { cwd: '/Users/dev/projects/api-server', term: 'com.microsoft.VSCode', ctx: 96400, tps: 58.6, detail: tr('分析 Redis 失效策略') } } },
   { t: 220, send: { state: 'working', session: 'd2', name: 'miqipet-web', title: tr('官网街机动画优化'), src: 'CU', event: 'PreToolUse', tool: 'Read', x: { cwd: '/Users/dev/projects/miqipet-web', term: 'com.todesktop.230313mzl4w4u92', ctx: 142800, tps: 63.1, detail: 'src/styles/arcade.css' } } },
-  { t: 280, send: { state: 'working', session: 'd3', name: 'firmware-esp', title: tr('蓝牙低功耗调优'), src: 'AG', event: 'PreToolUse', tool: 'Bash', x: { cwd: '/Users/dev/projects/firmware-esp', term: 'com.google.antigravity', ctx: 68500, tps: 88.4, detail: 'esptool flash verify' } } },
+  { t: 280, send: { state: 'working', session: 'd3', name: 'img-tools', title: tr('缩略图生成提速'), src: 'AG', event: 'PreToolUse', tool: 'Bash', x: { cwd: '/Users/dev/projects/img-tools', term: 'com.google.antigravity', ctx: 68500, tps: 88.4, detail: 'cargo bench resize' } } },
   { t: 900, send: { state: 'working', session: 'd0', name: 'my-app', title: tr('副屏总控台设计'), src: 'CC', event: 'SubagentStart', agent: 'sub01a' } },
   { t: 1400, send: { state: 'thinking', session: 'd0', name: 'my-app', title: tr('副屏总控台设计'), src: 'CC', event: 'SubagentStart', agent: 'sub02b' } },
   { t: 2200, send: { state: 'working', session: 'd1', name: 'api-server', title: tr('重构订单缓存层'), src: 'CX', event: 'PreToolUse', tool: 'Bash', x: { cwd: '/Users/dev/projects/api-server', term: 'com.microsoft.VSCode', ctx: 108900, tps: 61.3, detail: 'pytest tests/cache' } } },
   { t: 3200, send: { state: 'waiting', session: 'd2', name: 'miqipet-web', title: tr('官网街机动画优化'), src: 'CU', event: 'PermissionRequest', tool: 'Bash', x: { cwd: '/Users/dev/projects/miqipet-web', term: 'com.todesktop.230313mzl4w4u92', ctx: 151400, tps: 66.0, detail: 'pnpm build' } } },
   { t: 4600, send: { state: 'working', session: 'd0', name: 'my-app', title: tr('副屏总控台设计'), src: 'CC', event: 'PreToolUse', tool: 'Bash', x: { cwd: '/Users/dev/projects/my-app', term: 'com.googlecode.iterm2', ctx: 192400, tps: 79.5, detail: 'uv run tools/build.py --check' } } },
-  { t: 6800, send: { state: 'done', session: 'd3', name: 'firmware-esp', title: tr('蓝牙低功耗调优'), src: 'AG', event: 'Stop', x: { cwd: '/Users/dev/projects/firmware-esp', term: 'com.google.antigravity', ctx: 74200, tps: 88.4 } } },
+  { t: 6800, send: { state: 'done', session: 'd3', name: 'img-tools', title: tr('缩略图生成提速'), src: 'AG', event: 'Stop', x: { cwd: '/Users/dev/projects/img-tools', term: 'com.google.antigravity', ctx: 74200, tps: 88.4 } } },
   { t: 9200, send: { state: 'working', session: 'd2', name: 'miqipet-web', title: tr('官网街机动画优化'), src: 'CU', event: 'PostToolUse', tool: 'Edit', x: { cwd: '/Users/dev/projects/miqipet-web', term: 'com.todesktop.230313mzl4w4u92', ctx: 158900, tps: 64.7, detail: 'src/app/page.tsx' } } },
   { t: 11500, send: { state: 'done', session: 'd0', name: 'my-app', title: tr('副屏总控台设计'), src: 'CC', event: 'SubagentStop', agent: 'sub02b', gone: true } },
   { t: 14000, send: { state: 'error', session: 'd1', name: 'api-server', title: tr('重构订单缓存层'), src: 'CX', event: 'StopFailure', tool: 'Bash', x: { cwd: '/Users/dev/projects/api-server', term: 'com.microsoft.VSCode', ctx: 121500, tps: 54.0, detail: 'pytest exit 1' } } },
@@ -1174,7 +1183,7 @@ function seedDemoHistory() {
     for (let k = 0; k < cnt; k++) pulseEvents.push([t + k * 2500, b === 21 && k === 0 ? 'waiting' : 'working']);
   });
   feedEntries = [
-    { at_ms: now - 165000, sid: 'd3', src: 'AG', title: tr('蓝牙低功耗调优'), state: 'working', tool: 'Read', detail: 'firmware/ble_link.cpp' },
+    { at_ms: now - 165000, sid: 'd3', src: 'AG', title: tr('缩略图生成提速'), state: 'working', tool: 'Read', detail: 'src/resize.rs' },
     { at_ms: now - 130000, sid: 'd0', src: 'CC', title: tr('副屏总控台设计'), state: 'working', tool: 'Grep', detail: 'list_displays' },
     { at_ms: now - 95000, sid: 'd1', src: 'CX', title: tr('重构订单缓存层'), state: 'working', tool: 'Edit', detail: 'src/cache/store.ts' },
     { at_ms: now - 62000, sid: 'd0', src: 'CC', title: tr('副屏总控台设计'), state: 'working', tool: 'Read', detail: 'screens.py' },

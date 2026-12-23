@@ -5,10 +5,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import webview
 
 import agents
-import hardware
 from applog import log
 from login_item import login_enabled, set_login
 from prefs import save_prefs
@@ -115,30 +113,6 @@ class SettingsApi:
         if event == "done" and not self._app.prefs.get("onboarded"):
             self._app.prefs["onboarded"] = True
             save_prefs(self._app.prefs)
-
-    # Buddy（hardware.py）
-    def device_status(self):
-        return hardware.status()
-
-    def device_settings(self, changes):
-        reply = hardware.send_settings(dict(changes or {}))
-        return reply
-
-    def device_port(self, port):
-        return hardware.set_port(str(port) if port else None)
-
-    def device_test(self):
-        return hardware.test_creature()
-
-    def device_flash_file(self):
-        """A local .bin (a build of one's own, or the merged image from the repository's releases)."""
-        window = self._app.settings
-        if window is None:
-            return {"ok": False, "explain": tr("设置窗口没开")}
-        picked = window.create_file_dialog(webview.FileDialog.OPEN, file_types=(tr("固件 (*.bin)"),))
-        if not picked:
-            return {"ok": False, "cancelled": True}
-        return hardware.flash(str(picked[0]))
 
     def open_notification_settings(self):
         return self._app.open_notification_settings()

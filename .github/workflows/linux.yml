@@ -2,17 +2,21 @@
 # (tools/linux/session.sh: Xvfb, xfwm4, a tray; tools/smoke_linux.py: daemon, hooks, app, the pet
 # window under a real mouse, settings window, jump, click-through, the update zip and apply script)
 # and uploads build/out/ and the screenshots as an artifact (kept 2 days; push runs drop build/out/ after
-# smoke-2404 so the 192 MB zip does not eat the 0.5 GB Actions storage cap). Run it by hand, or push to
-# main.
+# smoke-2404 so the 192 MB zip does not eat the 0.5 GB Actions storage cap). Run it by hand, push to
+# main, or open a pull request.
 #
 # Built on ubuntu-22.04: its glibc (2.35) is the oldest the build then runs on. The same folder is
 # then smoke-tested again on ubuntu-24.04, whose AppArmor keeps unprivileged user namespaces from
 # Chromium's sandbox (desktop_linux.prepare_environment turns the sandbox off there).
 #
 # The smoke test has a longer part (smoke_linux.py --agents: the real claude / codex / pi command lines,
-# installed here with npm, hooked up through agents.py, in a HOME of their own). It only runs when the
+# installed with npm, hooked up through agents.py, in a HOME of their own). It only runs when the
 # push touched the hook-up code (the "Full smoke?" step lists the paths), or when a manual run asks
 # for it (on by default: the run before a release). The same rule as windows.yml.
+#
+# Those command lines are whatever npm serves that day, so they are never installed in the job that
+# makes the zip: the build job runs only what the repository pins, and the smoke-2404 job, which
+# downloads the finished zip, is the one that installs them. No job's token can write to the repository.
 #
 # Publishing happens outside CI (the release signing key never goes to GitHub): download the artifact
 # into build/out/ next to the macOS files, then the maintainer's release tooling signs the Linux zip and adds it to the release.
@@ -33,11 +37,29 @@ on:
       - "assets/**"
       - "tools/**"
       - "hook/**"
+      - "firmware/**"
       - "VERSION"
       - "MiqiPet.spec"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/linux.yml"
+  # A pull request from a fork runs with a read-only token and no secrets
+  pull_request:
+    paths:
+      - "*.py"
+      - "web/**"
+      - "assets/**"
+      - "tools/**"
+      - "hook/**"
+      - "firmware/**"
+      - "VERSION"
+      - "MiqiPet.spec"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/linux.yml"
+
+permissions:
+  contents: read
 
 concurrency:
   group: linux-${{ github.ref }}
@@ -56,8 +78,12 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     timeout-minutes: 45
+    outputs:
+      full: ${{ steps.scope.outputs.full }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       # full = "true" when the tool hook-up may have changed: agents.py, webapi.py, hook/, the smoke test, this file
       - name: Full smoke?
         id: scope
@@ -91,7 +117,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends $APT_PACKAGES libasound2 libminizip1 libopus0 libsnappy1v5 \
             libwayland-server0 libwayland-client0 libwayland-cursor0 libwayland-egl1   # MiqiPet.spec bundles these; smoke-2404 runs without them
       # tools/build.py --check hashes the three Arduino libraries the wasm is drawn with, found in
-      # arduino-cli's library folder: the versions firmware.yml builds with (and a local build's)
+      # arduino-cli's library folder: the versions the committed web/clawd.js was built with (firmware/libraries.txt)
       - name: Arduino libraries for build.py --check
         run: |
           mkdir -p "$HOME/.local/bin"
@@ -99,20 +125,9 @@ jobs:
             | tar -xz -C "$HOME/.local/bin" arduino-cli
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/arduino-cli" lib update-index
-          "$HOME/.local/bin/arduino-cli" lib install --no-deps "Adafruit GFX Library@1.12.6" "ArduinoJson@7.4.3" "U8g2_for_Adafruit_GFX@1.8.0"
+          tr '\n' '\0' < firmware/libraries.txt | xargs -0 "$HOME/.local/bin/arduino-cli" lib install --no-deps
       # release_linux.py stops when web/clawd.js is older than firmware/ (as tools/release.sh does)
-      # One at a time and allowed to fail: a tool that will not install is reported by the smoke test as "not found"
-      - name: The agent command lines (full smoke only)
-        if: steps.scope.outputs.full == 'true'
-        continue-on-error: true
-        run: |
-          for pkg in @anthropic-ai/claude-code @openai/codex @mariozechner/pi-coding-agent; do
-            sudo npm install -g --no-fund --no-audit "$pkg" || true
-          done
-          for tool in claude codex pi; do command -v "$tool" || echo "$tool: not installed"; done
       - name: Build MiqiPet (PyInstaller), zip it, smoke test (daemon, hooks, app, Chinese paths, update script)
-        env:
-          MIQIPET_SMOKE_ARGS: ${{ steps.scope.outputs.full == 'true' && '--agents' || '' }}
         run: sh tools/linux/session.sh build
       - name: Smoke summary
         if: always()
@@ -131,13 +146,16 @@ jobs:
             build/linux/smoke/*.txt
             build/linux/smoke/*.json
 
-  # The folder built above on a newer Ubuntu: the Chromium sandbox restriction, a newer glibc
+  # The folder built above on a newer Ubuntu: the Chromium sandbox restriction, a newer glibc. And,
+  # for a full smoke, the real agent command lines: installed here, where nothing is built
   smoke-2404:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -154,9 +172,18 @@ jobs:
           mkdir -p build/dist
           unzip -q artifact/out/MiqiPet-*-linux-x86_64.zip -d build/dist
           test -x build/dist/MiqiPet/MiqiPet
+      # One at a time and allowed to fail: a tool that will not install is reported by the smoke test as "not found"
+      - name: The agent command lines (full smoke only)
+        if: needs.build.outputs.full == 'true'
+        continue-on-error: true
+        run: |
+          for pkg in @anthropic-ai/claude-code @openai/codex @mariozechner/pi-coding-agent; do
+            sudo npm install -g --no-fund --no-audit "$pkg" || true
+          done
+          for tool in claude codex pi; do command -v "$tool" || echo "$tool: not installed"; done
       # --zip: the same zip through updater.unzip, compared with what Info-ZIP made of it
       - name: Smoke test
-        run: sh tools/linux/session.sh smoke-build --zip "$(ls artifact/out/MiqiPet-*-linux-x86_64.zip)"
+        run: sh tools/linux/session.sh smoke-build --zip "$(ls artifact/out/MiqiPet-*-linux-x86_64.zip)" ${{ needs.build.outputs.full == 'true' && '--agents' || '' }}
       - name: Smoke summary
         if: always()
         run: cat build/linux/smoke/summary.txt || true

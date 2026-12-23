@@ -3,6 +3,7 @@
 import Clawd from './clawd.js';
 
 const W = 240, H = 240;
+const PAUSED_STEP_EVERY = 64;   // lines a paused screen takes before one step reads them all
 
 // RGB565 to the canvas's RGBA, as one little-endian word per pixel
 const LUT = new Uint32Array(65536);
@@ -16,6 +17,19 @@ export function rgb565ToCss(c) {
   return `rgb(${(r << 3) | (r >> 2)}, ${(g << 2) | (g >> 4)}, ${(b << 3) | (b >> 2)})`;
 }
 
+// A line as the screen takes it: without "x", the pages' own details of a session (working folder,
+// terminal…). The screen does not read it, and with it a line can pass the screen's line limit
+// (LINE_MAX in miqipet.ino), where the whole line is lost.
+function forScreen(line) {
+  if (!line.includes('"x"')) return line;
+  try {
+    const obj = JSON.parse(line);
+    if (!obj || typeof obj !== 'object' || !('x' in obj)) return line;
+    delete obj.x;
+    return JSON.stringify(obj);
+  } catch { return line; }
+}
+
 export async function createScreen(canvas) {
   const m = await Clawd();
   const ctx = canvas.getContext('2d');
@@ -27,9 +41,10 @@ export async function createScreen(canvas) {
   let running = true;
   let paused = false;
   let ticking = false;
+  let unread = 0;   // lines fed while paused: nothing steps the sketch then, so its input only grows
 
   // The clock is real time: when the window was hidden and frames stopped, the firmware's timers
-  // (Done back to Idle, sleeping, expiry) jump ahead on the next frame, as on the device.
+  // (Done back to Idle, sleeping, expiry) jump ahead on the next frame.
   function frame() {
     if (m._clawd_step(Math.floor(performance.now() - t0))) {
       const at = m._clawd_frame() >> 1;
@@ -53,7 +68,16 @@ export async function createScreen(canvas) {
   requestAnimationFrame(tick);
 
   return {
-    feed(line) { m.ccall('clawd_feed', null, ['string'], [line]); },
+    feed(line) {
+      if (!running) return;   // stopped for good: nothing would ever read it
+      m.ccall('clawd_feed', null, ['string'], [forScreen(line)]);
+      // A paused page (hidden pet, deck off screen) still follows every session: one step reads
+      // everything waiting; its frame is not put on the canvas
+      if (paused && ++unread >= PAUSED_STEP_EVERY) {
+        unread = 0;
+        m._clawd_step(Math.floor(performance.now() - t0));
+      }
+    },
     // Where the squad looks: -1, 0 or 1 on each axis, y down; (0, 0) is straight ahead
     gaze(x, y) { m._clawd_gaze(x, y); },
     // The session id drawn under screen pixel (x, y) in the frame on screen, or null
@@ -74,6 +98,7 @@ export async function createScreen(canvas) {
       }
     },
     stop() { running = false; },
+    get stopped() { return !running; },
   };
 }
 
@@ -94,7 +119,7 @@ export async function playScene(screen, url, { loopMs } = {}) {
   const sessions = [...new Set(events.map(e => e.session).filter(Boolean))];
   let start = performance.now(), next = 0, stopped = false;
   function pump() {
-    if (stopped) return;
+    if (stopped || screen.stopped) return;   // the page closed the screen (onboarding)
     const now = performance.now() - start;
     while (next < events.length && events[next].t <= now) screen.feed(events[next++].line);
     if (now >= period) {

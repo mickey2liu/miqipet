@@ -341,7 +341,8 @@ static void curtainCall(const Session& s, unsigned long now) {
   }
   if (now - s.moodSinceMs < 2000) {               // confetti rain through the light
     for (uint8_t i = 0; i < 14; i++) {
-      int16_t x = 66 + (i * 37 + (now / 50) * (i % 3 ? 1 : -1)) % 108;
+      // uint32_t: the sum wraps (a negative step), and where it wraps must not depend on how wide long is
+      int16_t x = 66 + (uint32_t)(i * 37 + (now / 50) * (i % 3 ? 1 : -1)) % 108;
       if (x < 66) x += 108;
       int16_t y = 50 + (i * 29 + now / 12) % 140;
       rect(x, y, 2, 2, T->pal.confetti[i % 6]);
@@ -504,50 +505,8 @@ static void closedHouse(unsigned long now) {
 
 static int16_t noPager(uint8_t) { return 0; }
 
-// The settings notice hangs from the light board on two ropes; long ones break at item gaps.
-static void notice(const char* text, unsigned long now) {
-  char lines[3][64];
-  uint8_t count = 0;
-  const int16_t maxW = 168;
-  const char* p = text;
-  lines[0][0] = 0;
-  while (*p && count < 3) {
-    const char* gap = strstr(p, "  ");
-    size_t len = gap ? (size_t)(gap - p) : strlen(p);
-    char item[64];
-    snprintf(item, sizeof(item), "%.*s", (int)len, p);
-    char joined[64];
-    snprintf(joined, sizeof(joined), "%s%s%s", lines[count], lines[count][0] ? "  " : "", item);
-    if (!lines[count][0] || labelFont.getUTF8Width(joined) <= maxW) {
-      strlcpy(lines[count], joined, sizeof(lines[count]));
-    } else if (count < 2) {
-      strlcpy(lines[++count], item, sizeof(lines[count]));
-    }
-    p += len;
-    while (*p == ' ') p++;
-  }
-  if (lines[count][0]) count++;
-  if (!count) return;
-  const int16_t w = 192, x = (DISP_W - w) / 2, h = 14 * count + 14, y = 62;
-  rect(60, 46, 1, y - 46, GOLD);
-  rect(179, 46, 1, y - 46, GOLD);
-  rect(x, y, w, h, GOLD);
-  rect(x + 1, y + 1, w - 2, h - 2, CURT_DK);
-  rect(x + 3, y + 3, w - 6, h - 6, CURT);
-  rect(x + 4, y + 4, w - 8, h - 8, CURT_DK);
-  uint8_t step = (now / 200) % 3, i = 0;
-  for (int16_t bx = x + 6; bx < x + w - 6; bx += 6, i++) {   // bulbs chase along the top edge
-    rect(bx, y + 1, 2, 2, i % 3 == step ? CREAM : PLANK);
-    rect(x + w - 8 - (bx - x - 6), y + h - 3, 2, 2, i % 3 == step ? CREAM : PLANK);
-  }
-  labelFont.setForegroundColor(CREAM);
-  for (uint8_t l = 0; l < count; l++) {
-    labelFont.drawUTF8((DISP_W - labelFont.getUTF8Width(lines[l])) / 2, y + 19 + 14 * l, lines[l]);
-  }
-}
-
 const Theme THEME_STAGE = {
-  5, "stage", "剧场", "聚光灯下只演一个主角", 0xE8B04B, 2, 1,
+  5, "stage", "剧场", "聚光灯下只演一个主角", 0xE8B04B, 1,
   // A page cycle of 5095 + 305 = 5400 ms on the host, so 4 pages take 21600 ms = 3 x 7200 ms, the
   // period of every animation in the squad scene. With 5000 the cycle is 5305 ms and never closes.
   5095,
@@ -556,14 +515,13 @@ const Theme THEME_STAGE = {
     CURT_DK, GOLD, CREAM, GOLD, GOLD,       // plate tileBorder text tag more
     BACK, GOLD, PLANK_DK,                   // pagerBg pagerOn pagerOff
     CREAM, BACK,                            // smoke sleepTarget
-    CURT_DK, CREAM,                         // toastBg toastText
     {GOLD, BLUE, GREEN, AMBER, CREAM, RED, DUSK},
     {GREEN, GOLD, LILAC, BLUE, CREAM, TEAL},
     {GOLD, CREAM, RED, BLUE, TEAL, GREEN},
   },
   SKINS, KNOT_LOGO,
   {ICON_GEAR_A, ICON_GEAR_B, ICON_KEYS_A, ICON_KEYS_B, ICON_ASK, ICON_CHECK, ICON_CROSS, ICON_ZZZ},
-  {nullptr, nullptr, closedHouse, nullptr, page, transition, noPager, nullptr, notice, nullptr},
+  {nullptr, nullptr, closedHouse, nullptr, page, transition, noPager, nullptr, nullptr},
   // The squad scene's error session holds the screen for 10 s from the start; settle past it, then
   // one full round of the 4 pages. 20 fps keeps every frame of each page change.
   {{11000, 21600, 20}, {0, 0, 0}, {0, 0, 0}},

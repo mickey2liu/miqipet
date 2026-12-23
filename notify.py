@@ -37,7 +37,6 @@ class Notifier:
         if not core.FROZEN:
             return   # UNUserNotificationCenter aborts without a bundle; the checkout shows via osascript
         try:
-            import objc
             from Foundation import NSObject
             from UserNotifications import (UNAuthorizationOptionAlert, UNAuthorizationOptionSound,
                                            UNUserNotificationCenter)

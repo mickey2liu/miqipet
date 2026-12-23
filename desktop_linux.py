@@ -210,10 +210,24 @@ def on_gui_wait(fn, timeout: float = 1.0, default=None):
 
 # ── screens ──────────────────────────────────────────────────────
 
-def screen_areas(screens: list) -> list:
+def _on_gui_read(fn, default):
+    """QScreen objects belong to the GUI thread and go away when a screen is unplugged: read them
+    there. Before init() there is no GUI loop yet, and reading here is the only way."""
+    if _bridge is None:
+        return fn()
+    return on_gui_wait(fn, 1.0, default)
+
+
+def screen_areas() -> list:
     """pywebview's screens (their .frame is the QScreen) as ((left, top, width, height), work area):
     the work area leaves out panels and docks (QScreen.availableGeometry). Qt's device-independent
     pixels, the unit of window.x / y / move()."""
+    return _on_gui_read(_screen_areas, [])
+
+
+def _screen_areas() -> list:
+    import webview
+    screens = list(webview.screens)
     areas = []
     for s in screens:
         bounds = (s.x, s.y, s.width, s.height)
@@ -228,8 +242,14 @@ def screen_areas(screens: list) -> list:
     return areas
 
 
-def display_list(screens: list) -> list[dict]:
+def display_list() -> list[dict]:
     """Linux/Qt screens with stable QScreen.name(), primary first, bounds and work areas."""
+    return _on_gui_read(_display_list, [])
+
+
+def _display_list() -> list[dict]:
+    import webview
+    screens = list(webview.screens)
     out = []
     for idx, s in enumerate(screens):
         bounds = [s.x, s.y, s.width, s.height]
@@ -868,7 +888,7 @@ def jump(x: dict) -> str | None:
     try:
         window = _owner_window(x)
         if window is None:
-            if str(x.get("term") or "") == "tmux" or os.environ.get("TMUX"):
+            if x.get("tmux") or str(x.get("term") or "") == "tmux":   # the session's tmux (hook.py), not the app's
                 return tr("会话在 tmux 里，MiqiPet 不知道是哪个终端窗口")
             if os.environ.get("WAYLAND_DISPLAY"):
                 return tr("找不到这个会话的窗口（Wayland 原生窗口暂时带不到前面）")

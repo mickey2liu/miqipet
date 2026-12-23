@@ -5,7 +5,6 @@
       "key": "classic",
       "name": "经典",
       "tagline": "奶油色桌面，小队的原始模样",
-      "min_fw": 1,
       "glow": "#da7756",
       "state_colors": [
         "#949594",
@@ -45,7 +44,6 @@
       "key": "noir",
       "name": "午夜",
       "tagline": "深夜霓虹，暗场里只亮状态",
-      "min_fw": 1,
       "glow": "#38e4ff",
       "state_colors": [
         "#9499c5",
@@ -85,7 +83,6 @@
       "key": "phosphor",
       "name": "荧光终端",
       "tagline": "绿色荧光屏上的会话进程表",
-      "min_fw": 2,
       "glow": "#33ff77",
       "state_colors": [
         "#188941",
@@ -125,7 +122,6 @@
       "key": "arcade",
       "name": "街机",
       "tagline": "小队变成入侵者阵列",
-      "min_fw": 2,
       "glow": "#ff3ea5",
       "state_colors": [
         "#cdc6f6",
@@ -165,7 +161,6 @@
       "key": "stage",
       "name": "剧场",
       "tagline": "聚光灯下只演一个主角",
-      "min_fw": 2,
       "glow": "#e8b04b",
       "state_colors": [
         "#eeb24a",
@@ -205,7 +200,6 @@
       "key": "metro",
       "name": "地铁线路",
       "tagline": "每个会话是线路图上的一站",
-      "min_fw": 3,
       "glow": "#e2412b",
       "state_colors": [
         "#181c20",
@@ -245,7 +239,6 @@
       "key": "tower",
       "name": "深夜公寓",
       "tagline": "每扇亮灯的窗都是一个会话",
-      "min_fw": 3,
       "glow": "#ff5fa2",
       "state_colors": [
         "#7b5929",
@@ -285,7 +278,6 @@
       "key": "aquarium",
       "name": "水族箱",
       "tagline": "小队在鱼缸里各游各的",
-      "min_fw": 3,
       "glow": "#2bb3c0",
       "state_colors": [
         "#94e6ee",
@@ -325,7 +317,6 @@
       "key": "departures",
       "name": "航班屏",
       "tagline": "机场出发大屏，每个会话是一班航班",
-      "min_fw": 3,
       "glow": "#f5a623",
       "state_colors": [
         "#a46d18",
@@ -365,7 +356,6 @@
       "key": "greenhouse",
       "name": "温室",
       "tagline": "花架上的每一盆植物都是一个会话",
-      "min_fw": 3,
       "glow": "#4ca844",
       "state_colors": [
         "#207131",
@@ -405,7 +395,6 @@
       "key": "orbit",
       "name": "太空站",
       "tagline": "每个会话是空间站上的一个舱段，绕着地球转",
-      "min_fw": 3,
       "glow": "#64a8ff",
       "state_colors": [
         "#bdc2d5",

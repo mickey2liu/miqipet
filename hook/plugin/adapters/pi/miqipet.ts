@@ -2,18 +2,16 @@
 // uv process per event, so order holds and the last state survives a fast exit).
 // hook.py is only used to autostart the daemon.
 
-import { execFile, spawn } from "node:child_process";
-import { closeSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { connect } from "node:net";
-import { homedir, tmpdir, userInfo } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-const HOOK_PY = join(dirname(realpathSync(fileURLToPath(import.meta.url))), "..", "..", "scripts", "hook.py");
-let identity: Record<string, string> = { session: `pi${process.pid}`.slice(0, 8), name: basename(process.cwd()).slice(0, 16), src: "PI" };
+let identity: Record<string, string> = { session: `pi${process.pid.toString(36)}`, name: basename(process.cwd()).slice(0, 16), src: "PI" };
 
-// Where the session lives, for the desktop app ("x", like hook.py's desktop_fields; the daemon keeps
-// it from the board): the folder, this process (the CLI itself: live, the session ends with it),
+// Where the session lives, for the desktop app ("x", like hook.py's desktop_fields):
+// the folder, this process (the CLI itself: live, the session ends with it),
 // the terminal app, and its tab for iTerm2 (ITERM_SESSION_ID) and Terminal.app (the tty, asked once).
 const X: Record<string, string | number> = { cwd: process.cwd(), pid: process.pid, live: 1 };
 {
@@ -40,12 +38,10 @@ const X: Record<string, string | number> = { cwd: process.cwd(), pid: process.pi
   }
 }
 
-// The daemon's portfile: <config dir>/daemon.port (line 1 the port, line 2 a token every line
-// carries), else <tempdir>/miqipet.port (the port alone) from a daemon before it. Same rules as
-// hook.py: MIQIPET_CONFIG names config.json, else ~/.miqipet of the account (not $HOME, which a
-// sandbox can replace).
-const LEGACY_PORTFILE = join(tmpdir(), "miqipet.port");
-const LOGFILE = join(tmpdir(), "miqipet-daemon.log");
+// The daemon's portfile, <config dir>/daemon.port: line 1 the port, line 2 the token every line
+// carries. Same rules as hook.py: MIQIPET_CONFIG names config.json, else ~/.miqipet of the account
+// (not $HOME, which a sandbox can replace). The desktop app starts the daemon: with no app running
+// there is no portfile and nothing is sent.
 
 function configFile(): string {
   if (process.env.MIQIPET_CONFIG) return process.env.MIQIPET_CONFIG;
@@ -58,84 +54,35 @@ function configFile(): string {
   return join(home, ".miqipet", "config.json");
 }
 
-function endpoint(): { port: number; token?: string } | null {
-  for (const file of [join(dirname(configFile()), "daemon.port"), LEGACY_PORTFILE]) {
-    let lines: string[];
-    try {
-      lines = readFileSync(file, "utf8").split(/\r?\n/);
-    } catch {
-      continue;
-    }
-    const port = Number(lines[0].trim());
-    if (Number.isInteger(port) && port > 0 && port < 65536) return { port, token: (lines[1] ?? "").trim() || undefined };
-  }
-  return null;
-}
-
-// config.json's daemon_argv: how the packaged desktop app starts the daemon (no uv needed). Only
-// used when argv[0] is a file that exists, like hook.py does.
-function daemonArgv(): string[] | null {
+function endpoint(): { port: number; token: string } | null {
+  let lines;
   try {
-    const argv = JSON.parse(readFileSync(configFile(), "utf8")).daemon_argv;
-    if (Array.isArray(argv) && argv.length > 0 && argv.every((a) => typeof a === "string") && statSync(argv[0]).isFile()) return argv;
-  } catch {}
-  return null;
-}
-
-function spawnDaemon(argv: string[]): void {
-  let out: number | "ignore" = "ignore";
-  try {
-    out = openSync(LOGFILE, "a");
-  } catch {}
-  const child = spawn(argv[0], argv.slice(1), { stdio: ["ignore", out, out], detached: true, windowsHide: true });
-  child.on("error", () => {}); // a missing executable must never break the agent
-  child.unref();
-  if (typeof out === "number") closeSync(out);
-}
-
-// Start the daemon the desktop app's way when it said how, unless one already answers
-function startConfiguredDaemon(): boolean {
-  const argv = daemonArgv();
-  if (!argv) return false;
-  const at = endpoint();
-  if (!at) {
-    spawnDaemon(argv);
-    return true;
+    lines = readFileSync(join(dirname(configFile()), "daemon.port"), "utf8").split(/\r?\n/);
+  } catch {
+    return null;
   }
-  const probe = connect(at.port, "127.0.0.1");
-  probe.setTimeout(300, () => probe.destroy(new Error("timeout")));
-  probe.on("connect", () => probe.destroy());
-  probe.on("error", () => spawnDaemon(argv));
-  return true;
+  const port = Number(lines[0].trim());
+  const token = (lines[1] ?? "").trim();
+  return Number.isInteger(port) && port > 0 && port < 65536 && token ? { port, token } : null;
 }
 
 function send(state: string, event: string, tool = "", extra: object = {}): Promise<void> {
+  tool = String(tool || "").slice(0, 32);   // the protocol's limit
   return new Promise((resolve) => {
     const at = endpoint();
-    if (!at) return resolve(); // daemon still warming up; next event will catch up
+    if (!at) return resolve(); // no daemon: the desktop app is not running
     const socket = connect(at.port, "127.0.0.1");
     socket.on("error", () => {}); // daemon not responding; silently drop
     socket.on("close", () => resolve());
     socket.setTimeout(300, () => socket.destroy());
     // The daemon checks the token and takes it off before anything is forwarded
     // A follower's line (identity.agent: a subagent's pi process) carries no x, like hook.py's
-    socket.end(JSON.stringify({ state, event, tool, ...identity, ...(identity.agent ? {} : { x: X }), ...extra, ...(at.token ? { token: at.token } : {}) }) + "\n");
+    socket.end(JSON.stringify({ state, event, tool, ...identity, ...(identity.agent ? {} : { x: X }), ...extra, token: at.token }) + "\n");
   });
 }
 
-function startDaemon(): void {
-  if (startConfiguredDaemon()) return;
-  const child = spawn("uv", ["run", HOOK_PY], { stdio: ["pipe", "ignore", "ignore"], detached: true, windowsHide: true });
-  child.on("error", () => {}); // uv missing must never break the agent
-  child.stdin.on("error", () => {});
-  // source=compact: probe/spawn only. uv takes ~100ms, so a state pushed from
-  // hook.py could land after (and overwrite) the first real state.
-  child.stdin.end(JSON.stringify({ hook_event_name: "SessionStart", source: "compact" }));
-  child.unref();
-}
-
 function follower(pi: any, owner: string): void {
-  identity = { ...identity, session: `pi${owner}`.slice(0, 8), agent: String(process.pid).slice(-6) };
+  identity = { ...identity, session: `pi${Number(owner).toString(36)}`, agent: String(process.pid).slice(-6) };
   const leave = (event: string) => send("done", event, "", { gone: true });
   pi.on("session_start", (event: any) => {
     if (event.reason !== "reload") send("thinking", "session_start");
@@ -163,7 +110,6 @@ export default function (pi: any): void {
 
   pi.on("session_start", (event: any) => {
     if (event.reason === "reload") return;
-    startDaemon();
     send("idle", "session_start");
   });
   pi.on("before_agent_start", () => {

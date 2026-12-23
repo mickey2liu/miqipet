@@ -1,21 +1,19 @@
 // MiqiPet plugin for opencode >= 2.0 — pushes states straight to the daemon over
 // TCP (one uv process per event would lose the last state: `opencode run` exits
-// milliseconds after the turn). hook.py is only used to autostart the daemon.
+// milliseconds after the turn).
 // Exports a plain object so it needs no @opencode/plugin install.
 
-import { execFile, spawn } from "node:child_process";
-import { closeSync, openSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { connect } from "node:net";
-import { homedir, tmpdir, userInfo } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-const HOOK_PY = join(dirname(realpathSync(fileURLToPath(import.meta.url))), "..", "..", "scripts", "hook.py");
 // One creature per process; child sessions show as followers above it.
-const IDENTITY = { session: `oc${process.pid}`.slice(0, 8), name: basename(process.cwd()).slice(0, 16), src: "OC" };
+const IDENTITY = { session: `oc${process.pid.toString(36)}`, name: basename(process.cwd()).slice(0, 16), src: "OC" };
 
-// Where the session lives, for the desktop app ("x", like hook.py's desktop_fields; the daemon keeps
-// it from the board): the folder, this process (the CLI itself: live, the session ends with it),
+// Where the session lives, for the desktop app ("x", like hook.py's desktop_fields):
+// the folder, this process (the CLI itself: live, the session ends with it),
 // the terminal app, and its tab for iTerm2 (ITERM_SESSION_ID) and Terminal.app (the tty, asked once).
 const X = { cwd: process.cwd(), pid: process.pid, live: 1 };
 {
@@ -42,12 +40,10 @@ const X = { cwd: process.cwd(), pid: process.pid, live: 1 };
   }
 }
 
-// The daemon's portfile: <config dir>/daemon.port (line 1 the port, line 2 a token every line
-// carries), else <tempdir>/miqipet.port (the port alone) from a daemon before it. Same rules as
-// hook.py: MIQIPET_CONFIG names config.json, else ~/.miqipet of the account (not $HOME, which a
-// sandbox can replace).
-const LEGACY_PORTFILE = join(tmpdir(), "miqipet.port");
-const LOGFILE = join(tmpdir(), "miqipet-daemon.log");
+// The daemon's portfile, <config dir>/daemon.port: line 1 the port, line 2 the token every line
+// carries. Same rules as hook.py: MIQIPET_CONFIG names config.json, else ~/.miqipet of the account
+// (not $HOME, which a sandbox can replace). The desktop app starts the daemon: with no app running
+// there is no portfile and nothing is sent.
 
 function configFile() {
   if (process.env.MIQIPET_CONFIG) return process.env.MIQIPET_CONFIG;
@@ -61,76 +57,26 @@ function configFile() {
 }
 
 function endpoint() {
-  for (const file of [join(dirname(configFile()), "daemon.port"), LEGACY_PORTFILE]) {
-    let lines;
-    try {
-      lines = readFileSync(file, "utf8").split(/\r?\n/);
-    } catch {
-      continue;
-    }
-    const port = Number(lines[0].trim());
-    if (Number.isInteger(port) && port > 0 && port < 65536) return { port, token: (lines[1] ?? "").trim() || undefined };
-  }
-  return null;
-}
-
-// config.json's daemon_argv: how the packaged desktop app starts the daemon (no uv needed). Only
-// used when argv[0] is a file that exists, like hook.py does.
-function daemonArgv() {
+  let lines;
   try {
-    const argv = JSON.parse(readFileSync(configFile(), "utf8")).daemon_argv;
-    if (Array.isArray(argv) && argv.length > 0 && argv.every((a) => typeof a === "string") && statSync(argv[0]).isFile()) return argv;
-  } catch {}
-  return null;
-}
-
-function spawnDaemon(argv) {
-  let out = "ignore";
-  try {
-    out = openSync(LOGFILE, "a");
-  } catch {}
-  const child = spawn(argv[0], argv.slice(1), { stdio: ["ignore", out, out], detached: true, windowsHide: true });
-  child.on("error", () => {}); // a missing executable must never break the agent
-  child.unref();
-  if (typeof out === "number") closeSync(out);
-}
-
-// Start the daemon the desktop app's way when it said how, unless one already answers
-function startConfiguredDaemon() {
-  const argv = daemonArgv();
-  if (!argv) return false;
-  const at = endpoint();
-  if (!at) {
-    spawnDaemon(argv);
-    return true;
+    lines = readFileSync(join(dirname(configFile()), "daemon.port"), "utf8").split(/\r?\n/);
+  } catch {
+    return null;
   }
-  const probe = connect(at.port, "127.0.0.1");
-  probe.setTimeout(300, () => probe.destroy(new Error("timeout")));
-  probe.on("connect", () => probe.destroy());
-  probe.on("error", () => spawnDaemon(argv));
-  return true;
+  const port = Number(lines[0].trim());
+  const token = (lines[1] ?? "").trim();
+  return Number.isInteger(port) && port > 0 && port < 65536 && token ? { port, token } : null;
 }
 
 function send(state, event, extra = {}) {
   const at = endpoint();
-  if (!at) return; // daemon still warming up; next event will catch up
+  if (!at) return; // no daemon: the desktop app is not running
   const socket = connect(at.port, "127.0.0.1");
   socket.on("error", () => {}); // daemon not responding; silently drop
   socket.setTimeout(300, () => socket.destroy());
   // The daemon checks the token and takes it off before anything is forwarded
   // A follower's line (extra.agent) carries no x, like hook.py's
-  socket.end(JSON.stringify({ state, event, tool: "", ...IDENTITY, ...(extra.agent ? {} : { x: X }), ...extra, ...(at.token ? { token: at.token } : {}) }) + "\n");
-}
-
-function startDaemon() {
-  if (startConfiguredDaemon()) return;
-  const child = spawn("uv", ["run", HOOK_PY], { stdio: ["pipe", "ignore", "ignore"], detached: true, windowsHide: true });
-  child.on("error", () => {}); // uv missing must never break the agent
-  child.stdin.on("error", () => {});
-  // source=compact: probe/spawn only. uv takes ~100ms, so a state pushed from
-  // hook.py could land after (and overwrite) the first real state.
-  child.stdin.end(JSON.stringify({ hook_event_name: "SessionStart", source: "compact" }));
-  child.unref();
+  socket.end(JSON.stringify({ state, event, tool: "", ...IDENTITY, ...(extra.agent ? {} : { x: X }), ...extra, token: at.token }) + "\n");
 }
 
 const END_STATES = {
@@ -223,8 +169,7 @@ export default {
       for await (const event of ctx.event.subscribe({ signal: controller.signal })) onEvent(event);
     })().catch(() => {}); // aborted on unload
 
-    // Resumed sessions never emit session.created, so start the daemon on load.
-    startDaemon();
+    // Resumed sessions never emit session.created, so say so on load.
     send("idle", "plugin.setup");
     return () => controller.abort();
   },

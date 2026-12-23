@@ -8,8 +8,8 @@
 //
 // Flips are drawn by snapshotting the old picture of a band of rows (SNAP) and folding the new one
 // over it, row by row. The big words of the close-up are drawn at 1x into the top rows before the
-// background, read back as a mask and drawn 2x. Both are scratch for one frame (Scratch, 24 KB, which
-// the board lends only while this theme is drawing): everything is a pure function of `now` and the
+// background, read back as a mask and drawn 2x. Both are scratch for one frame (Scratch, 24 KB):
+// everything is a pure function of `now` and the
 // session table, so there is no enter hook. Periods divide 1200 ms except
 // the empty board's 1500 ms flap cascade and 1000 ms beacon, so squad closes in 7200 and the
 // close-up and the empty board in 6000. A squad frame stays at 16 colours (4-bit preview sheet).
@@ -214,21 +214,13 @@ static void small(const char* s, int16_t x, int16_t y, uint16_t c, uint8_t size 
 
 static bool blink(unsigned long now, unsigned long period) { return (now % period) < period / 2; }
 
-// One frame's scratch. Every hook that flips or draws big words calls scratch() first. On the board
-// it is themeScratch()'s block, and when there is no RAM for it S is null: flaps then change without
-// turning and the big words are missing, nothing else.
+// One frame's scratch, for the hooks that flip or draw big words.
 struct Scratch {
   uint16_t snap[DISP_W * SNAP_ROWS];    // the old picture of a band of rows, full width
   uint8_t mask[3][MASK_H][MASK_W];      // words at 1x, one byte a pixel
 };
-#ifdef CLAWD_HOST
-static Scratch HOST_SCRATCH;
-static Scratch* S = &HOST_SCRATCH;
-static void scratch() {}
-#else
-static Scratch* S;
-static void scratch() { S = (Scratch*)themeScratch(sizeof(Scratch)); }
-#endif
+static Scratch SCRATCH;
+static Scratch* const S = &SCRATCH;
 
 // Words at 2x. prepare() draws them at 1x into the top rows of the frame, which the caller paints
 // over right after, and keeps their pixels; big() draws a kept word doubled.
@@ -237,7 +229,6 @@ static int16_t maskW[3];
 static void prepare(uint8_t slot, const char* s, int16_t maxW = MASK_W) {
   char cut[sizeof(Session::title)];
   maskW[slot] = fitLabel(cut, sizeof(cut), s, maxW);
-  if (!S) return;
   canvas.fillRect(0, 0, MASK_W, MASK_H, 0x0000);
   labelFont.setForegroundColor(0xFFFF);
   labelFont.drawUTF8(0, 11, cut);
@@ -249,7 +240,6 @@ static void prepare(uint8_t slot, const char* s, int16_t maxW = MASK_W) {
 
 // Columns [from, to) of the kept word, column `from` at x
 static void big(uint8_t slot, int16_t x, int16_t y, uint16_t c, int16_t from = 0, int16_t to = MASK_W) {
-  if (!S) return;
   for (int16_t r = 0; r < MASK_H; r++) {
     const uint8_t* row = S->mask[slot][r];
     for (int16_t i = from; i < to;) {
@@ -271,7 +261,6 @@ static void tile(int16_t x, int16_t y, int16_t w, int16_t h, uint16_t face) {
 
 // Keeps the old picture of rows [y, y+h), full width
 static void snap(int16_t y, int16_t h) {
-  if (!S) return;
   const uint16_t* src = canvas.getBuffer() + y * DISP_W;
   for (int32_t i = 0; i < (int32_t)h * DISP_W; i++) S->snap[i] = src[i];
 }
@@ -287,7 +276,7 @@ static void copyRow(uint16_t* dst, const uint16_t* src, int16_t x, int16_t w, bo
 // 256: first the old top half falls over the split, showing the new top behind it; then the new
 // bottom half comes down over the old bottom. The turning flap's tiles catch the light.
 static void flip(int16_t x, int16_t w, int16_t y, int16_t h, uint16_t p) {
-  if (p >= 256 || !S) return;
+  if (p >= 256) return;
   const uint16_t* SNAP = S->snap;
   uint16_t* buf = canvas.getBuffer();
   const int16_t top = h / 2, bottom = h - top, mid = y + top;
@@ -579,7 +568,6 @@ static void gate(const Session& s, unsigned long now) {
 // ── Hooks ───────────────────────────────────────────────────────
 
 static void page(uint8_t first, uint8_t count, int16_t, int16_t, unsigned long now) {
-  scratch();
   bool solo = sessionCount == 1 && count == 1;
   if (solo) {   // the big words, before anything else is drawn over the rows they borrow
     prepare(1, labelOf(sessions[first]), 108);   // nine characters, 216 px doubled
@@ -597,7 +585,6 @@ static void page(uint8_t first, uint8_t count, int16_t, int16_t, unsigned long n
 
 // Every row turns over to the next page's flight, the top row first
 static void transition(uint8_t from, uint8_t to, uint16_t progress, int16_t, unsigned long now) {
-  scratch();
   canvas.fillRect(0, 0, DISP_W, DISP_H, BASE);
   header(to, true, now);
   columnHeads();
@@ -623,7 +610,6 @@ static int16_t noPager(uint8_t) { return 0; }
 // Nobody connected: 暂无航班 on big flaps, the blank rows above and below turning over one after
 // another, and a plane parked on the apron in the last row, its beacon blinking
 static void idleScreen(unsigned long now) {
-  scratch();
   prepare(0, "暂无航班");
   canvas.fillRect(0, 0, DISP_W, DISP_H, BASE);
   header(0, false, now);
@@ -661,37 +647,8 @@ static void idleScreen(unsigned long now) {
   if (blink(now, 1000)) canvas.fillRect(px + 22, py + 1, 3, 3, RED);                            // beacon
 }
 
-// The settings confirmation: a flap panel, one line per changed setting
-static void notice(const char* msg, unsigned long) {
-  char lines[3][48];
-  uint8_t n = 0;
-  int16_t widest = 0;
-  for (const char* p = msg; *p && n < 3;) {
-    const char* sep = strstr(p, "  ");
-    int len = sep ? (int)(sep - p) : (int)strlen(p);
-    snprintf(lines[n], sizeof(lines[n]), "%.*s", len, p);
-    widest = max<int16_t>(widest, widthOf(lines[n]));
-    n++;
-    if (!sep) break;
-    p = sep + 2;
-  }
-  const int16_t head = 18, lineH = 18;
-  int16_t w = min<int16_t>(max<int16_t>(widest + 28, 132), DISP_W - 16), h = head + n * lineH + 8;
-  int16_t x = (DISP_W - w) / 2, y = (DISP_H - h) / 2;
-  canvas.fillRect(x + 3, y + 3, w, h, SPLIT);
-  canvas.fillRect(x, y, w, h, FLAP);
-  canvas.drawRect(x, y, w, h, AMBER);
-  canvas.fillRect(x, y, w, head, AMBER);
-  sprite(PLANE_TOP, 10, x + 6, y + 4, 1, INK);
-  text("设置", x + 22, y + 14, INK);
-  for (uint8_t i = 0; i < n; i++) {
-    int16_t lw = widthOf(lines[i]);
-    text(lines[i], x + (w - lw) / 2, y + head + (i + 1) * lineH - 4, WHITE);
-  }
-}
-
 const Theme THEME_DEPARTURES = {
-  101, "departures", "航班屏", "机场出发大屏，每个会话是一班航班", 0xF5A623, 3, ROWS,
+  101, "departures", "航班屏", "机场出发大屏，每个会话是一班航班", 0xF5A623, ROWS,
   // A page cycle of 6895 + 305 = 7200 ms on the host, the squad scene's period
   6895,
   {
@@ -699,14 +656,13 @@ const Theme THEME_DEPARTURES = {
     FLAP, FLAP, WHITE, AMBER, AMBER,       // plate tileBorder text tag more
     BASE, AMBER, FLAP_HI,                  // pagerBg pagerOn pagerOff
     GREY, BASE,                            // smoke sleepTarget: sleepers fade into the board
-    FLAP, WHITE,                           // toastBg toastText
     {AMBER_DK, WHITE, GREEN, AMBER, CYAN, RED, GREY},
     {ORANGE, CYAN, VIOLET, TEAL, SLATE, AMBER},
     {AMBER, CYAN, GREEN, WHITE, VIOLET, ORANGE},
   },
   SKINS, KNOT_LOGO,
   {I_GEAR_A, I_GEAR_B, I_KEYS_A, I_KEYS_B, I_ASK, I_CHECK, I_CROSS, I_ZZZ},
-  {nullptr, nullptr, idleScreen, nullptr, page, transition, noPager, nullptr, notice, nullptr},
+  {nullptr, nullptr, idleScreen, nullptr, page, transition, noPager, nullptr, nullptr},
   // Squad: the scene's 7200 ms (one page, no page change). The gate display: the scene's 6000 holds
   // the 500 ms waiting hop and every period here; the empty board: 6000 holds its 1500 ms cascade
   // and 1000 ms beacon.

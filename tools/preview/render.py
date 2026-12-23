@@ -3,7 +3,7 @@
 # requires-python = ">=3.9"
 # dependencies = []
 # ///
-"""Host preview tool: compiles the real firmware on the host and records what it draws.
+"""Host preview tool: compiles the sketch (firmware/miqipet, the pet's screen) and records what it draws.
 
     render.py                 write firmware/previews/ (sprite sheets and manifest.json)
     render.py --check         previews are up to date and theme 1 still matches baseline.txt
@@ -34,15 +34,15 @@ FIRMWARE = ROOT / "firmware" / "miqipet"
 PREVIEWS = ROOT / "firmware" / "previews"
 LIB_NAMES = ["Adafruit_GFX_Library", "U8g2_for_Adafruit_GFX", "ArduinoJson"]
 HOST_FLAGS = [
-    "-O1", "-w", "-funsigned-char", "-DARDUINO=10819",  # ESP32's char is unsigned, the host's may not be
-    "-DU8G2_USE_LARGE_FONTS",  # on by default only for ESP boards
+    "-O1", "-w", "-funsigned-char", "-DARDUINO=10819",  # the sketch counts on an unsigned char; a host's may be signed
+    "-DU8G2_USE_LARGE_FONTS",  # u8g2 leaves out fonts past 32 KB without it; the Chinese one is 120 KB
     "-DARDUINOJSON_ENABLE_PROGMEM=0", "-DARDUINOJSON_ENABLE_ARDUINO_STRING=0",
     "-DARDUINOJSON_ENABLE_ARDUINO_STREAM=0", "-DARDUINOJSON_ENABLE_ARDUINO_PRINT=0",
 ]
 
 
 def find_libraries():
-    """Arduino's own library folder, so the host draws with the versions the device links."""
+    """Arduino's own library folder, where arduino-cli installs the three libraries."""
     candidates = []
     try:
         out = subprocess.run(["arduino-cli", "config", "get", "directories.user"],
@@ -118,21 +118,31 @@ def scene_names():
     return sorted(p.stem for p in SCENES.glob("*.ndjson"))
 
 
-def run_hashes(harness, name, workdir):
-    log = Path(workdir) / f"{name}.hashes"
-    subprocess.run([str(harness), "--scene", str(SCENES / f"{name}.ndjson"), "--hashes", str(log)], check=True)
+# The first theme plays every scene; each of the others plays these, which between them draw its
+# layouts, its followers, its paging and its alert
+THEME_SCENES = ["empty", "solo", "squad", "urgent", "followers-2", "paging-12"]
+
+
+def run_hashes(harness, name, workdir, theme=None):
+    log = Path(workdir) / (f"{name}-{theme}.hashes" if theme else f"{name}.hashes")
+    subprocess.run([str(harness), "--scene", str(SCENES / f"{name}.ndjson"), "--hashes", str(log),
+                    *(["--theme", str(theme)] if theme else [])], check=True)
     return log.read_text().split("\n")[:-1]
 
 
 def record_all(harness):
+    """{block name: frame lines}: "<scene>" for the first theme, "<scene> theme=<id>" for the others."""
+    runs = [(name, None) for name in scene_names()]
+    runs += [(name, theme["id"]) for theme in load_themes(harness)[1:] for name in THEME_SCENES]
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor() as pool:
-        names = scene_names()
-        return dict(zip(names, pool.map(lambda n: run_hashes(harness, n, tmp), names)))
+        frames = pool.map(lambda run: run_hashes(harness, run[0], tmp, run[1]), runs)
+        return {f"{name} theme={theme}" if theme else name: lines for (name, theme), lines in zip(runs, frames)}
 
 
 def write_baseline(path, frames):
     with open(path, "w") as f:
-        f.write("# Frame hashes of theme 1 for every scene: <virtual ms> <S if mid-slide> <FNV-1a 64 of the RGB565 frame>\n")
+        f.write("# Frame hashes, every scene in the first theme and THEME_SCENES in each of the others:"
+                " <virtual ms> <S if mid-slide> <FNV-1a 64 of the RGB565 frame>\n")
         for name, lines in frames.items():
             f.write(f"@ {name}\n")
             f.write("\n".join(lines) + "\n")
@@ -191,7 +201,7 @@ FRAME_BYTES = W * H * 2
 # colours (146.6 KB for 72 frames) over 144 frames is about 293 KB.
 MAX_SHEET_BYTES = 300 * 1024
 MAX_PREVIEWS_BYTES = 2 * 1024 * 1024   # all of firmware/previews
-TOAST_WAIT_MS = 3200   # the cfg line selecting a theme shows a 3 s toast; start scenes after it
+LEAD_MS = 3200   # every scene starts this long after its theme is entered (the committed previews were recorded so)
 PREVIEW_SCENES = ["squad", "solo", "empty"]   # same order as the firmware's PREVIEW_* enum
 
 
@@ -210,19 +220,19 @@ def line_json(obj):
     return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
 
 
-def run_lines(harness, lines, workdir, tag):
-    """Runs a scene given as dicts; returns (hash log lines, frames as bytes, report)."""
+def run_lines(harness, lines, workdir, tag, theme=None):
+    """Runs a scene given as dicts, in the theme with that id; returns (hash log lines, frames as bytes, report)."""
     work = Path(workdir)
     scene, hashes, frames, report = (work / f"{tag}{ext}" for ext in (".ndjson", ".hashes", ".rgb565", ".json"))
     scene.write_text("\n".join(line_json(l) for l in lines) + "\n", encoding="utf-8")
     subprocess.run([str(harness), "--scene", str(scene), "--hashes", str(hashes), "--frames", str(frames),
-                    "--report", str(report)], check=True)
+                    "--report", str(report), *(["--theme", str(theme)] if theme else [])], check=True)
     return hashes.read_text().splitlines(), frames.read_bytes(), json.loads(report.read_text())
 
 
-def select_theme(theme_id):
-    """Scene prefix: the theme arrives through the real handleLine, as a cfg line."""
-    return [{"t": 0, "record": False}, {"t": 0, "send": {"cfg": {"theme": theme_id}}}]
+def unrecorded():
+    """Scene prefix: nothing is recorded until the scene says so."""
+    return [{"t": 0, "record": False}]
 
 
 def shifted(lines, offset):
@@ -259,16 +269,16 @@ def render_preview(harness, theme, name, workdir):
     """Returns (frames as bytes, frame count, fps). Each preview frame is the one on screen at its instant."""
     loop, lines = preview_loop(theme, name)
     step = 1000 // loop["fps"]
-    start = TOAST_WAIT_MS + loop["settle_ms"]
+    start = LEAD_MS + loop["settle_ms"]
     stop = start + loop["loop_ms"]
-    scene = select_theme(theme["id"]) + shifted(lines, TOAST_WAIT_MS)
+    scene = unrecorded() + shifted(lines, LEAD_MS)
     # From one frame slot early: the frame on screen at `start` may have been drawn just before it
     scene += [{"t": start - FRAME_MS_MAX, "record": True}, {"t": stop + 5, "end": True}]
     scene.sort(key=lambda l: l["t"])
     where = f"{theme['key']}/{name}"
-    log, raw, report = run_lines(harness, scene, workdir, f"{theme['key']}-{name}")
+    log, raw, report = run_lines(harness, scene, workdir, f"{theme['key']}-{name}", theme["id"])
     if report["serial_tx"]:
-        sys.exit(f"{where}: firmware printed {report['serial_tx']} bytes on a normal run")
+        sys.exit(f"{where}: the sketch printed {report['serial_tx']} bytes on a normal run")
     times = [int(l.split()[0]) for l in log]
     if not times or times[0] > start:
         sys.exit(f"{where}: no frame on screen at {start} ms, where the preview starts")
@@ -371,7 +381,7 @@ def render_all(harness):
         files[rel] = encode_indexed_png(raw, frames)
         entries[theme["id"]][name] = {"file": rel, "frames": frames, "fps": fps, "w": W, "h": H}
     manifest = {"themes": [{"id": t["id"], "key": t["key"], "name": t["name"], "tagline": t["tagline"],
-                            "min_fw": t["min_fw"], "glow": t["glow"], "state_colors": state_colors(t),
+                            "glow": t["glow"], "state_colors": state_colors(t),
                             "scenes": entries[t["id"]]} for t in themes]}
     return files, manifest
 
@@ -429,11 +439,11 @@ TIMING_SCENES = ["squad", "solo", "paging-5", "paging-12"]
 TIMING_RUNS = 3
 
 
-def timing_scene(theme_id, name):
-    """A scene in theme theme_id, its own end kept, recorded only after the theme's toast."""
+def timing_scene(name):
+    """A scene with its own end kept, recorded from LEAD_MS on."""
     lines = [json.loads(raw) for raw in (SCENES / f"{name}.ndjson").read_text(encoding="utf-8").splitlines()]
-    scene = select_theme(theme_id) + shifted([l for l in lines if "t" in l], TOAST_WAIT_MS)
-    scene.append({"t": TOAST_WAIT_MS, "record": True})
+    scene = unrecorded() + shifted([l for l in lines if "t" in l], LEAD_MS)
+    scene.append({"t": LEAD_MS, "record": True})
     return sorted(scene, key=lambda l: l["t"])
 
 
@@ -446,8 +456,8 @@ def theme_timing(harness, theme, workdir):
         for name in TIMING_SCENES:
             work = Path(workdir)
             scene, out = work / f"t{theme['id']}-{name}.ndjson", work / f"t{theme['id']}-{name}.json"
-            scene.write_text("\n".join(line_json(l) for l in timing_scene(theme["id"], name)) + "\n", encoding="utf-8")
-            subprocess.run([str(harness), "--scene", str(scene), "--timing", str(out)], check=True)
+            scene.write_text("\n".join(line_json(l) for l in timing_scene(name)) + "\n", encoding="utf-8")
+            subprocess.run([str(harness), "--scene", str(scene), "--timing", str(out), "--theme", str(theme["id"])], check=True)
             result = json.loads(out.read_text())
             ticks[0] += result["ticks"]["loops"]
             ticks[1] += result["ticks"]["mean_us"] * result["ticks"]["loops"]
@@ -469,7 +479,7 @@ def theme_timing(harness, theme, workdir):
 
 def report_timing(harness):
     print(f"host CPU time of a frame, {TIMING_RUNS} runs of {', '.join(TIMING_SCENES)}; "
-          "max is the median of the per-run maxima. A proxy for device cost, not device time.")
+          "max is the median of the per-run maxima. A proxy for comparing themes, not real time.")
     print("  A frame is timed from the start of loop() to the push, so it includes that loop's ticks;")
     print("  'ticks us' is the mean cost of a loop that drew nothing.")
     print(f"  {'theme':<14}{'normal frames':>14}{'mean us':>9}{'max us':>9}{'page-change':>13}{'mean us':>9}{'max us':>9}"
@@ -509,8 +519,7 @@ def contrast_warnings(theme):
                   (f"+N on {floor}", p["more"], p[floor], 3)]
     pairs += [("waiting follower on waitFlash", p["state"][3], p["waitFlash"], 2),
               ("error frame on bg", p["errorFrame"], p["bg"], 3), ("smoke on bg", p["smoke"], p["bg"], 3),
-              ("pager on", p["pagerOn"], p["pagerBg"], 3), ("pager off", p["pagerOff"], p["pagerBg"], 1.5),
-              ("toast", p["toastText"], p["toastBg"], 4.5)]
+              ("pager on", p["pagerOn"], p["pagerBg"], 3), ("pager off", p["pagerOff"], p["pagerBg"], 1.5)]
     for name, c in zip(states, p["state"]):
         pairs += [(f"{name} icon on plate", c, p["plate"], 3), (f"{name} tile on bg", c, p["bg"], 2)]
     pairs += [(f"unknown agent {i} on bg", c, p["bg"], 3) for i, c in enumerate(p["fallback"])]
@@ -544,8 +553,8 @@ MATRIX_SOURCES = ["CC", "CX", "OC", "PI", "DS", "WB", "CU", "QD", "AG", "ZZ"]
 
 
 def matrix_frames(harness, theme, workdir):
-    """Every agent in every state, plus one frame per preview and one with a toast."""
-    scene, t = select_theme(theme["id"]), TOAST_WAIT_MS - TOAST_WAIT_MS % 1000 + 1000
+    """Every agent in every state."""
+    scene, t = unrecorded(), LEAD_MS - LEAD_MS % 1000 + 1000
     for src in MATRIX_SOURCES:
         for state, sample in MATRIX_STATES:
             scene += [{"t": t, "send": {"state": state, "session": "m", "name": "miqipet", "title": "固件主题", "src": src}},
@@ -554,19 +563,8 @@ def matrix_frames(harness, theme, workdir):
             t += 1000
     scene.append({"t": t, "end": True})
     scene.sort(key=lambda l: l["t"])
-    _, raw, _ = run_lines(harness, scene, workdir, f"matrix-{theme['id']}")
+    _, raw, _ = run_lines(harness, scene, workdir, f"matrix-{theme['id']}", theme["id"])
     return [raw[i:i + FRAME_BYTES] for i in range(0, len(raw), FRAME_BYTES)]
-
-
-def toast_frame(harness, theme, workdir):
-    meta, lines = read_scene("squad")
-    scene = select_theme(theme["id"]) + shifted(lines, TOAST_WAIT_MS)
-    at = TOAST_WAIT_MS + 1000
-    # A full frame period wide: a page change can move the frame phase, so a narrower window may catch nothing
-    scene += [{"t": at, "send": {"cfg": {"rotation": 2, "brightness": 70}}}, {"t": at + 300, "record": True},
-              {"t": at + 300 + FRAME_MS_MAX, "end": True}]
-    scene.sort(key=lambda l: l["t"])
-    return run_lines(harness, scene, workdir, f"toast-{theme['id']}")[1][:FRAME_BYTES]
 
 
 def write_contact(harness, path, scale, only):
@@ -579,11 +577,10 @@ def write_contact(harness, path, scale, only):
     with tempfile.TemporaryDirectory() as tmp:
         for theme in themes:
             top = [render_preview(harness, theme, n, tmp)[0][:FRAME_BYTES] for n in PREVIEW_SCENES]
-            top.append(toast_frame(harness, theme, tmp))
             matrix = matrix_frames(harness, theme, tmp)
             blocks.append((top, matrix))
     per_row_top = max(1, (width - margin * 2 + gap) // (W + gap))
-    top_rows = 4 // per_row_top + (4 % per_row_top > 0)
+    top_rows = len(PREVIEW_SCENES) // per_row_top + (len(PREVIEW_SCENES) % per_row_top > 0)
     block_h = top_rows * (W + gap) + len(MATRIX_SOURCES) * (cell + gap) + margin
     height = margin + block_h * len(blocks)
     canvas = bytearray(b"\x20\x1c\x1a" * (width * height))
@@ -643,7 +640,7 @@ def main():
     elif args.check:
         failed = False
         if compare(read_baseline(BASELINE), record_all(harness)):
-            print("theme 1 no longer matches baseline.txt")
+            print("the frames no longer match baseline.txt")
             failed = True
         files, manifest = render_all(harness)
         stale = check_previews(files, manifest)

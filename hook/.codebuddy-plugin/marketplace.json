@@ -6,9 +6,9 @@
   "plugins": [
     {
       "name": "miqipet",
-      "description": "MiqiPet: shows each coding session as a desk pet, on the desktop and on the ESP32 desk screen (WorkBuddy / CodeBuddy Code).",
+      "description": "MiqiPet: shows each coding session as a desk pet on the desktop (WorkBuddy / CodeBuddy Code).",
       "source": "./plugin",
-      "version": "0.5.10"
+      "version": "0.5.12"
     }
   ]
 }

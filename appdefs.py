@@ -37,11 +37,11 @@ GAZE_SECTOR = 0.414        # tan 22.5°: the mouse's direction in eight sectors,
 def load_themes() -> list:
     try:
         manifest = json.loads((PREVIEWS / "manifest.json").read_text(encoding="utf-8"))
-        return [{"id": t["id"], "key": t.get("key"), "name": tr(t["name"]), "tagline": tr(t.get("tagline", "")), "min_fw": t.get("min_fw", 1),
+        return [{"id": t["id"], "key": t.get("key"), "name": tr(t["name"]), "tagline": tr(t.get("tagline", "")),
                  "glow": t.get("glow"), "squad": t["scenes"]["squad"]} for t in manifest["themes"]]
     except (OSError, ValueError, KeyError) as e:
         log(f"cannot read the theme list: {e}")
-        return [{"id": 1, "name": tr("经典"), "tagline": "", "min_fw": 1, "glow": None, "squad": None}]
+        return [{"id": 1, "name": tr("经典"), "tagline": "", "glow": None, "squad": None}]
 
 
 def gaze_direction(dx: float, dy: float, dead: float) -> tuple:

@@ -4,9 +4,9 @@
 #include <Adafruit_GFX.h>
 #include <U8g2_for_Adafruit_GFX.h>
 
-// Ids are append-only and never reused: {"cfg":{"theme":N}} and NVS carry them. THEMES[0] is theme 1.
-// THEME_TABLE_SITE is what the website shows (tools/build.py's site/clawd.js); the board and the
-// desktop pet have every theme in THEME_TABLE, the ones past THEME_TABLE_SITE with ids from 101.
+// Ids are append-only and never reused: the app's preferences carry them.
+// THEMES[0] is theme 1. THEME_TABLE_SITE is what the website shows (tools/build.py's site/clawd.js);
+// the desktop pet has every theme in THEME_TABLE, the ones past THEME_TABLE_SITE with ids from 101.
 #define THEME_TABLE_SITE(X) X(THEME_CLASSIC) X(THEME_NOIR) X(THEME_PHOSPHOR) X(THEME_ARCADE) X(THEME_STAGE) \
                             X(THEME_METRO) X(THEME_TOWER) X(THEME_AQUARIUM)
 #define THEME_TABLE(X) THEME_TABLE_SITE(X) X(THEME_DEPARTURES) X(THEME_GREENHOUSE) X(THEME_ORBIT)
@@ -59,7 +59,6 @@ struct Palette {
   uint16_t plate, tileBorder, text, tag, more;
   uint16_t pagerBg, pagerOn, pagerOff;
   uint16_t smoke, sleepTarget;   // sleeping creatures fade halfway to sleepTarget
-  uint16_t toastBg, toastText;
   uint16_t state[7];             // indexed by Mood
   uint16_t fallback[6];          // body of an unknown agent
   uint16_t confetti[6];
@@ -90,11 +89,10 @@ struct ThemeOps {
   // Draws rows [y, y+h) whenever a session exists and h > 0. active is the page shown or being changed to.
   // Null: the built-in pager, which fills [y, y+h) and puts its page blocks in the bottom PAGER_H rows.
   void (*pager)(uint8_t pages, uint8_t active, int16_t y, int16_t h, unsigned long now);
-  void (*toast)(const char* text, unsigned long now);   // settings confirmation, 3 s. Null: a band above the pager
-  void (*enter)(unsigned long now);   // T just became this theme (boot, cfg): reset private state. Must not draw
+  void (*enter)(unsigned long now);   // T just became this theme: reset private state. Must not draw
 };
 
-// Page previews only (render.py); the device never reads it. 0 = the scene file's value, 10 fps.
+// Page previews only (render.py); the sketch never reads it. 0 = the scene file's value, 10 fps.
 // fps is 20, 10, 5, 4, 2 or 1; each preview frame is the frame on screen at that instant.
 struct PreviewLoop {
   uint16_t settleMs, loopMs;
@@ -105,10 +103,9 @@ enum { PREVIEW_SQUAD, PREVIEW_SOLO, PREVIEW_EMPTY, PREVIEW_COUNT };
 struct Theme {
   uint8_t id;
   const char* key;
-  const char* name;        // shown on the device and the page; at most 8 Chinese characters
+  const char* name;        // shown on the page; at most 8 Chinese characters
   const char* tagline;     // the rest of this line is only for the page's manifest
   uint32_t glow;           // 0xRRGGBB
-  uint8_t minFw;           // firmware build that first shipped this theme
   uint8_t perPage;         // sessions per page, 1..MAX_SESSIONS; MAX_SESSIONS means one page, no paging
   uint16_t pageMs;         // a page's hold before the next page change; 0 = PAGE_ROTATE_MS.
                            // On the host's 5 ms loop a full page cycle is pageMs + 305 ms.
@@ -153,20 +150,8 @@ struct Session {
   unsigned long moodSinceMs;
 };
 
-// The frame, DISP_W x DISP_H, pushed whole every frame. On the board its 115 KB are a static array,
-// not the heap: no boot can then fail to find them in one piece, a build that has no room fails to link.
-#ifdef CLAWD_HOST
+// The frame, DISP_W x DISP_H, handed to the host whole every frame.
 typedef GFXcanvas16 FrameCanvas;
-#else
-struct FrameCanvas : GFXcanvas16 {
-  explicit FrameCanvas(uint16_t* pixels) : GFXcanvas16(DISP_W, DISP_H, false) { buffer = pixels; }
-};
-// One block of heap for the theme drawing now, for scratch too big to sit in RAM while other themes
-// draw. Call it at the top of every hook that uses it: the same block comes back until the theme
-// changes, when the sketch frees it. Contents start undefined. Null when the heap can't give it:
-// draw without. Host builds have no such limit and no such function: use a static there.
-void* themeScratch(size_t bytes);
-#endif
 extern FrameCanvas canvas;
 
 // ── Drawing shared by the sketch and the themes. In the header and static, not in the sketch: a
@@ -328,22 +313,17 @@ extern int8_t slideTo;                     // the page being changed to, -1 when
 extern unsigned long slideStartMs;         // when the page change began
 
 // Where the squad looks: -1, 0 or 1 on each axis, (0, 0) straight ahead; y grows downwards. The
-// board never changes it (its eyes look ahead, or wander on their own). The desktop pet's host
+// sketch never changes it (eyes look ahead, or wander on their own). The desktop pet's host
 // feeds the mouse's direction in (clawd_gaze in the wasm shim), and creatures that can look
 // (open eyes, awake) shift their eyes that way; a non-zero gaze replaces thinking's look-around.
 struct Gaze { int8_t x, y; };
 extern Gaze gaze;
 
-// Host builds only (tools/preview/shim defines CLAWD_HOST): where a creature was just drawn, so the
-// desktop pet knows which session is under the mouse. drawCreature() calls it; a theme that draws
-// its creatures itself (arcade) calls it too. (src, color, sinceMs) are the session's or the
-// follower's, as drawCreature gets them; the box is the 12u x 9u torso cell. Nothing on the board.
-#ifdef CLAWD_HOST
+// Where a creature was just drawn, so the host (the desktop pet) knows which session is under the
+// mouse. drawCreature() calls it; a theme that draws its creatures itself (arcade) calls it too.
+// (src, color, sinceMs) are the session's or the follower's, as drawCreature gets them; the box is
+// the 12u x 9u torso cell.
 void hostCreature(const char* src, uint8_t color, unsigned long sinceMs, int16_t x, int16_t y, int16_t w, int16_t h);
-#define HOST_CREATURE(...) hostCreature(__VA_ARGS__)
-#else
-#define HOST_CREATURE(...) ((void)0)
-#endif
 
 inline bool isUrgent(Mood m) { return m == MOOD_WAITING || m == MOOD_ERROR; }   // waiting or error
 bool isAlerting(const Session& s);         // urgent and not quiet: the states that jump pages and blink the pager

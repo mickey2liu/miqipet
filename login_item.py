@@ -142,8 +142,8 @@ def set_login(on: bool) -> str | None:
             _set_win_login(argv)
             return None
         if not on:
-            if sys.platform == "darwin" and path.exists():
-                subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}", str(path)], capture_output=True)
+            # Only the file: launchd reads it at the next login. Booting the job out would also
+            # stop its process, and that is this app when the login item started it
             path.unlink(missing_ok=True)
             return None
         argv = _login_command()

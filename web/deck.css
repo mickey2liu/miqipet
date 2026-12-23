@@ -884,7 +884,7 @@ body.paused::before { animation-play-state: paused; }
 .deck[data-layout="compact"] .hud__right { gap: 5px; }
 .deck[data-layout="compact"] .hud__tools { gap: 3px; }
 .deck[data-layout="compact"] .hud-btn { padding: 3px 5px; font-size: 9.5px; }
-.deck[data-layout="compact"] #btn-level, .deck[data-layout="compact"] #btn-demo-stop, .deck[data-layout="compact"] #btn-view { display: none; }
+.deck[data-layout="compact"] #btn-level, .deck[data-layout="compact"] #btn-view { display: none; }
 .deck[data-layout="compact"] .hud__clock { font-size: 14.5px; }
 .deck[data-layout="compact"] .alert-strip__hazard { height: 4px; }
 .deck[data-layout="compact"] .alert-strip__body { padding: 3px 9px; gap: 7px; }

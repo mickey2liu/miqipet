@@ -3,7 +3,8 @@
 # Python is available, forwarding stdin and all arguments.
 #
 #   uv on PATH          -> uv run hook.py "$@"   (fast, cached, the normal case)
-#   else a real python3 -> python3 hook.py "$@"  (hook.py is stdlib-only, 3.9+)
+#   else, or when uv could not run it (it found no interpreter and could not fetch one):
+#        a real python3 -> python3 hook.py "$@"  (hook.py is stdlib-only, 3.9+)
 #   else python / py -3 -> the same (Windows: python.org installs python.exe and py.exe only)
 #   else the MiqiPet app -> "$exe" --hook "$@"  (the packaged app runs hook.py with its own Python;
 #                          it writes its executable's path to <config dir>/hook-exe on every start)
@@ -31,9 +32,9 @@ esac
 hook="$dir/hook.py"
 [ -f "$hook" ] || exit 0
 
+# hook.py itself always exits 0, so anything else from `uv run` is uv not getting as far as running it
 if command -v uv >/dev/null 2>&1; then
-  uv run "$hook" "$@" || true
-  exit 0
+  uv run "$hook" "$@" && exit 0
 fi
 
 # Sets py to the interpreter $1 names when it is a real one

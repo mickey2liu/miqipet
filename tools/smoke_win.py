@@ -6,7 +6,7 @@ windows-latest runner (which has a desktop session and WebView2), or on any Wind
 Nothing touches the real ~/.miqipet or %TEMP%: MIQIPET_CONFIG and TEMP/TMP point into --out, so
 the run never mixes with a real installation. What it checks, each a line in the summary:
 
-  1. MiqiPet.exe --daemon (with MIQIPET_KEEP_RUNNING=1, as the app starts it) writes <config>/daemon.port (and <TEMP>/miqipet.port)
+  1. MiqiPet.exe --daemon (with MIQIPET_KEEP_RUNNING=1, as the app starts it) writes <config>/daemon.port
      and accepts a {"sub":"viewer"} subscriber
   2. MiqiPet.exe --background starts, logs "starting MiqiPet" with no Traceback, writes
      its single-instance portfile, stays alive, and the tray / pet are on screen (screenshot
@@ -90,6 +90,9 @@ def wait_for(cond, timeout: float, every: float = 0.5):
     return cond()
 
 
+TOKENS = {}   # port -> the token read from its portfile: the daemon drops a line without it
+
+
 def read_endpoint(path: Path):
     """(port, token) from a portfile in the config folder: the daemon's daemon.port and the app's
     miqipet-app.port both hold the port on line 1 and a random token on line 2."""
@@ -98,7 +101,10 @@ def read_endpoint(path: Path):
         port, token = int(lines[0].strip()), lines[1].strip()
     except (OSError, ValueError, IndexError):
         return None
-    return (port, token) if 0 < port < 65536 and token else None
+    if not (0 < port < 65536 and token):
+        return None
+    TOKENS[port] = token
+    return port, token
 
 
 def read_text(path: Path) -> str:
@@ -215,7 +221,7 @@ def deck_window(u, pid: int):
 def feed_daemon(port: int, line: dict) -> bool:
     try:
         with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
-            s.sendall((json.dumps(line) + "\n").encode())
+            s.sendall((json.dumps({**line, "token": TOKENS.get(port, "")}) + "\n").encode())
         return True
     except OSError:
         return False
@@ -437,10 +443,11 @@ def hook_sh_checks(exe: Path, out: Path, env: dict, config_dir: Path, home: Path
     check("hook.sh exits 0 (no Python: MiqiPet.exe --hook)", done.returncode == 0, f"exit {done.returncode}, {took:.2f} s")
     check("hook.sh writes nothing to stdout", done.stdout == b"", done.stdout[:200].decode(errors="replace"))
     check("daemon got the SessionStart sent through hook.sh", seen, done.stderr[:300].decode(errors="replace"))
-    # b: no MIQIPET_CONFIG, no HOME: <USERPROFILE>/.miqipet/hook-exe; hook.py then finds the daemon by the
-    # legacy <TEMP>/miqipet.port (no token: the daemon takes token-less event lines)
+    # b: no MIQIPET_CONFIG, no HOME: <USERPROFILE>/.miqipet/hook-exe, and hook.py looks for the daemon's
+    # portfile in the same folder (a copy of this run's is put there)
     profile = home / "profile"
     (profile / ".miqipet").mkdir(parents=True, exist_ok=True)
+    (profile / ".miqipet" / "daemon.port").write_text(f"{port}\n{token}\n", encoding="utf-8")
     (profile / ".miqipet" / "hook-exe").write_text(exe.as_posix() + "\n", encoding="utf-8")
     by_profile = {k: v for k, v in bare.items() if k != "MIQIPET_CONFIG"}
     by_profile["USERPROFILE"] = str(profile)
@@ -561,8 +568,8 @@ def app_checks(exe: Path, out: Path) -> None:
     config_dir, tmp = home / "config", home / "tmp"
     config_dir.mkdir(parents=True)
     tmp.mkdir(parents=True)
-    # MIQIPET_KEEP_RUNNING: what the app gives the daemon it starts; without it and without a board the
-    # daemon exits at once (the pet is a screen, no board needed)
+    # MIQIPET_KEEP_RUNNING: what the app gives the daemon it starts; without it the daemon has no
+    # subscriber to stay for and exits at once
     env = {**os.environ, "MIQIPET_CONFIG": str(config_dir / "config.json"), "TEMP": str(tmp), "TMP": str(tmp),
            "MIQIPET_KEEP_RUNNING": "1"}
     daemon = app = None
@@ -573,7 +580,6 @@ def app_checks(exe: Path, out: Path) -> None:
                                       stderr=subprocess.STDOUT, creationflags=0x08000000)
         found = wait_for(lambda: read_endpoint(config_dir / "daemon.port"), 90)
         port, token = found if found else (None, None)
-        check("daemon wrote its legacy portfile too", read_text(tmp / "miqipet.port").strip() == str(port))
         if check("daemon wrote its portfile", port is not None, f"port {port}" if port else "no daemon.port after 90 s"):
             try:
                 with socket.create_connection(("127.0.0.1", port), timeout=5) as s:

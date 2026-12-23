@@ -9,12 +9,10 @@ name = "miqipet"
 version = "0.0.0"
 description = "MiqiPet: a desktop pet for AI coding agents, its menu bar icon and settings window"
 requires-python = ">=3.12"
-# pyserial and bleak are the daemon's (hook/plugin/scripts/daemon.py), run in this process by
-# `app.py --daemon`: the list must stay a superset of its header so the PyInstaller build has them.
+# The daemon (hook/plugin/scripts/daemon.py) runs in this process with `app.py --daemon`: the list must
+# stay a superset of its header so the PyInstaller build has what it imports.
 dependencies = [
   "pywebview>=6",
-  "pyserial>=3.5",
-  "bleak>=1.0",
   "cryptography>=42",
   "pystray>=0.19; sys_platform == 'win32'",   # desktop_tray.py: the Windows tray
   "pillow>=10; sys_platform == 'win32'",
@@ -26,7 +24,6 @@ dependencies = [
   "QtPy>=2.4; sys_platform == 'linux'",
   "pyobjc-framework-usernotifications>=10; sys_platform == 'darwin'",   # notify.py: clickable notifications in the .app
   "pyobjc-framework-applicationservices>=10; sys_platform == 'darwin'",   # mac_windows.py: a session's window (辅助功能)
-  "esptool>=5",      # hardware.py: flashing the board from the 设备 page
 ]
 
 [dependency-groups]

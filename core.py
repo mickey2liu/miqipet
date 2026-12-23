@@ -25,14 +25,13 @@ from i18n import N_
 HERE = Path(__file__).resolve().parent
 FROZEN = bool(getattr(sys, "frozen", False)) and hasattr(sys, "_MEIPASS")
 BASE = Path(sys._MEIPASS) if FROZEN else HERE   # noqa: SLF001
-# Where this program's source is published (GPL-3.0): the settings page links to it, and the packed
+# Where this program's source is published: the settings page links to it, and the packed
 # DeepSeek plugin is fetched from it (agents.py). A modified version published elsewhere changes this.
 SOURCE_URL = "https://github.com/mickey2liu/miqipet"
 
 # The line protocol this app reads (hook/protocol.json). The daemon says which one it speaks in its
 # control replies ("proto"); one from before versions says nothing, which counts as 0.
 PROTOCOL = 1
-PORTFILE = Path(tempfile.gettempdir()) / "miqipet.port"
 LOGFILE = Path(tempfile.gettempdir()) / "miqipet-daemon.log"
 HOOK_HINT = N_("MiqiPet 的工具接入组件缺失，请重新安装 MiqiPet")
 
@@ -124,42 +123,27 @@ def scrub_home(text: str) -> str:
     return out
 
 
-def scrub_tree(value):
-    """scrub_home on every string inside dicts / lists / tuples (keys too), before anything is serialised."""
-    if isinstance(value, str):
-        return scrub_home(value)
-    if isinstance(value, dict):
-        return {scrub_tree(k) if isinstance(k, str) else k: scrub_tree(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [scrub_tree(v) for v in value]
-    return value
+def config_path() -> Path:
+    override = os.environ.get("MIQIPET_CONFIG")
+    return Path(override) if override else real_home() / ".miqipet" / "config.json"
 
 
 def daemon_script() -> Path | None:
     return HOOK / "plugin" / "scripts" / "daemon.py" if HOOK else None
 
 
-def config_path() -> Path:
-    override = os.environ.get("MIQIPET_CONFIG")
-    return Path(override) if override else real_home() / ".miqipet" / "config.json"
+def daemon_endpoint() -> tuple[int, str] | None:
+    """(port, token) of the daemon, the same rules as hook.py's read_endpoint(): <config dir>/daemon.port,
+    line 1 the port, line 2 the token every line to the daemon must carry."""
+    try:
+        lines = config_path().with_name("daemon.port").read_text(encoding="utf-8").splitlines()
+        port, token = int(lines[0].strip()), lines[1].strip()
+    except (OSError, ValueError, IndexError):
+        return None
+    return (port, token) if 0 < port < 65536 and token else None
 
 
-def daemon_endpoint() -> tuple[int, str | None] | None:
-    """(port, token) of the daemon, the same rules as hook.py's read_endpoint(): <config dir>/daemon.port
-    (line 1 the port, line 2 the token that subscriptions and control lines must carry), else the legacy
-    <tempdir>/miqipet.port (the port alone) of a daemon from before the token."""
-    for path in (config_path().with_name("daemon.port"), PORTFILE):
-        try:
-            lines = path.read_text(encoding="utf-8").splitlines()
-            port = int(lines[0].strip())
-        except (OSError, ValueError, IndexError):
-            continue
-        if 0 < port < 65536:
-            return port, (lines[1].strip() or None) if len(lines) > 1 else None
-    return None
-
-
-def probe_daemon() -> tuple[int, str | None] | None:
+def probe_daemon() -> tuple[int, str] | None:
     """(port, token) of the daemon if something answers there, same as hook.py's probe."""
     found = daemon_endpoint()
     if found is None:

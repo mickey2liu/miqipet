@@ -7,6 +7,7 @@ import json
 import os
 import secrets
 import socket
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -22,14 +23,13 @@ if TYPE_CHECKING:
 # The single-instance port: "<port>\n<token>\n", mode 600, in the config folder (not the shared temp
 # folder, where another account could plant it first). Every command starts with the token
 APP_PORTFILE = core.config_path().with_name("miqipet-app.port")
-LEGACY_APP_PORTFILE = Path(tempfile.gettempdir()) / "miqipet-app.port"   # older versions: just the port, no token
 DEBUG_JS_ENV = "MIQIPET_DEBUG_JS"   # =1: the control port also runs `js <code>` in the pet page (hand tests)
 
 
-def read_app_portfile(path: Path = APP_PORTFILE) -> tuple | None:
+def read_app_portfile() -> tuple | None:
     """(port, token) of the running app, else None."""
     try:
-        lines = path.read_text(encoding="utf-8").split()
+        lines = APP_PORTFILE.read_text(encoding="utf-8").split()
         port = int(lines[0])
     except (OSError, ValueError, IndexError):
         return None
@@ -45,19 +45,42 @@ def _send_control(port: int, text: str) -> bytes:
 
 
 def ask_running_instance(command: str) -> bool:
-    """True when another app answered: it does the command, we exit. An older app from before the token
-    still writes the old portfile in the temp folder and takes the bare command."""
+    """True when another app answered: it does the command, we exit."""
     found = read_app_portfile()
     try:
-        if found is not None and _send_control(found[0], f"{found[1]} {command}").startswith(b"ok"):
-            return True
-    except OSError:
-        pass
-    legacy = read_app_portfile(LEGACY_APP_PORTFILE)
-    try:
-        return legacy is not None and _send_control(legacy[0], command).startswith(b"ok")
+        return found is not None and _send_control(found[0], f"{found[1]} {command}").startswith(b"ok")
     except OSError:
         return False
+
+
+_instance_lock = None   # held for the life of the process
+
+
+def hold_instance_lock() -> bool:
+    """One app per config folder: an OS lock on <config dir>/miqipet-app.lock, taken before any
+    window. The control port only opens once the GUI loop runs, so two apps started together (the
+    login item and a click) would otherwise both see nobody and both stay. True also when there is
+    no lock file to be had: then only the control port guards."""
+    global _instance_lock
+    try:
+        APP_PORTFILE.parent.mkdir(parents=True, exist_ok=True)
+        fh = open(APP_PORTFILE.parent / "miqipet-app.lock", "a+b")
+    except OSError as e:
+        log(f"no instance lock: {e}")
+        return True
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fh.close()
+        return False
+    _instance_lock = fh
+    return True
 
 
 def write_app_portfile(port: int, token: str) -> None:
@@ -91,7 +114,6 @@ def serve_control(app: DesktopApp) -> None:
         write_app_portfile(port, token)
     except OSError as e:
         log(f"cannot write {APP_PORTFILE}: {e}")
-    app.control_port = port
     debug_js = os.environ.get(DEBUG_JS_ENV) == "1"
     while True:
         conn, _ = server.accept()
@@ -128,9 +150,12 @@ def serve_control(app: DesktopApp) -> None:
                 conn.sendall(b"ok\n")
             except OSError:
                 continue
+            except Exception as e:   # noqa: BLE001  one bad request must not close the port for good
+                log(f"control: {e!r}")
+                continue
         if command == "settings" or command.startswith("settings "):
             page = command.split(None, 1)[1].strip() if " " in command else "styles"
-            if page not in ("styles", "agents", "pet", "deck", "device", "account"):
+            if page not in ("styles", "agents", "pet", "deck", "account"):
                 page = "styles"
             # its own thread: making the window waits for the GUI loop, and the next caller must not
             threading.Thread(target=app.open_settings, args=(page,), name="control-settings", daemon=True).start()

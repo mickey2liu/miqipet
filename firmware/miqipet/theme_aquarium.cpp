@@ -531,7 +531,8 @@ static void trail(const Fish& f, uint8_t idx, unsigned long now) {
   const int16_t xmin = 4 + reserve(f.u), range = max<int16_t>(DISP_W - 4 - reserve(f.u) - 12 * f.u - xmin, 0);
   int16_t by = torsoTop(f);
   for (uint8_t k = 1; k <= 4; k++) {
-    unsigned long t = now + idx * (DART_MS / 4) - k * 120;
+    // uint32_t: in the first half second this goes below zero, and where it wraps must not depend on how wide long is
+    unsigned long t = (uint32_t)(now + idx * (DART_MS / 4) - k * 120);
     int16_t px = xmin + lap(t, DART_MS, range);
     int8_t dir = t % DART_MS < DART_MS / 2 ? 1 : -1;
     int16_t x = dir > 0 ? px + 2 : px + 12 * f.u - 4;
@@ -740,72 +741,20 @@ static void emptyTank(unsigned long now) {
 
 static int16_t noPager(uint8_t) { return 0; }
 
-// The settings notice: a white board hanging from the surface on two lines; items wrap at their gaps
-static void notice(const char* text, unsigned long now) {
-  char lines[3][64];
-  uint8_t count = 0;
-  const int16_t maxW = 176;
-  const char* p = text;
-  lines[0][0] = 0;
-  while (*p && count < 3) {
-    const char* gap = strstr(p, "  ");
-    size_t len = gap ? (size_t)(gap - p) : strlen(p);
-    char item[64], joined[64];
-    snprintf(item, sizeof(item), "%.*s", (int)len, p);
-    snprintf(joined, sizeof(joined), "%s%s%s", lines[count], lines[count][0] ? "  " : "", item);
-    if (!lines[count][0] || labelFont.getUTF8Width(joined) <= maxW) {
-      strlcpy(lines[count], joined, sizeof(lines[count]));
-    } else if (count < 2) {
-      strlcpy(lines[++count], item, sizeof(lines[count]));
-    }
-    p += len;
-    while (*p == ' ') p++;
-  }
-  if (lines[count][0]) count++;
-  if (!count) return;
-  const int16_t w = 196, x = (DISP_W - w) / 2, y = 30;
-  int16_t h = 14 * count + 12;
-  // Every lane's tag sits in the bottom TAG_H rows of the lane. A board ending inside one of those
-  // bands would leave half a tag peeking out, so it reaches down past that tag instead.
-  uint8_t lanes = onPage(slideTo >= 0 ? (uint8_t)slideTo : currentPage);
-  if (lanes >= 2) {
-    const int16_t laneH = (LANE_BOTTOM - LANE_TOP) / lanes;
-    for (uint8_t i = 1; i <= lanes; i++) {
-      int16_t tagTop = LANE_TOP + i * laneH - TAG_H, tagEnd = LANE_TOP + i * laneH;
-      if (y + h > tagTop && y + h < tagEnd) h = tagEnd - y;
-    }
-  }
-  rect(x + 20, 0, 1, y, INK);                           // the lines it hangs from
-  rect(x + w - 21, 0, 1, y, INK);
-  rect(x + 1, y + 1, w, h, W3);                         // shadow
-  rect(x, y, w, h, INK);
-  rect(x + 2, y + 2, w - 4, h - 4, FOAM);
-  rect(x + 2, y + 2, w - 4, 2, AMBER);                  // a strip of amber tape along the top
-  labelFont.setForegroundColor(INK);
-  for (uint8_t l = 0; l < count; l++) {
-    labelFont.drawUTF8((DISP_W - labelFont.getUTF8Width(lines[l])) / 2, y + 17 + 14 * l, lines[l]);
-  }
-  for (uint8_t i = 0; i < 2; i++) {                     // bubbles rising past it
-    unsigned long t = (now + i * 450) % 900;
-    rect(x + w + 4 - i * 2, y + h - t * h / 900, 2, 2, FOAM);
-  }
-}
-
 const Theme THEME_AQUARIUM = {
-  8, "aquarium", "水族箱", "小队在鱼缸里各游各的", 0x2BB3C0, 3, 4, 0,   // id key name tagline glow minFw perPage pageMs
+  8, "aquarium", "水族箱", "小队在鱼缸里各游各的", 0x2BB3C0, 4, 0,   // id key name tagline glow perPage pageMs
   {
     W2, W3, AMBER, RED,                    // bg gap waitFlash errorFrame
     INK, FOAM, INK, W2, FOAM,              // plate tileBorder text tag more
     SAND, FOAM, PEBBLE,                    // pagerBg pagerOn pagerOff
     SURF, W3,                              // smoke sleepTarget: sleepers fade into the deep water
-    INK, FOAM,                             // toastBg toastText
     {SURF, BLUE, WEED, AMBER, FOAM, RED, SLATE},
     {PINK, LIME, VIOLET, SKY, PEACH, LILAC},
     {AMBER, RED, FOAM, PINK, LIME, SKY},
   },
   SKINS, KNOT_LOGO,
   {ICON_GEAR_A, ICON_GEAR_B, ICON_KEYS_A, ICON_KEYS_B, ICON_ASK, ICON_CHECK, ICON_CROSS, ICON_ZZZ},
-  {nullptr, nullptr, emptyTank, nullptr, page, transition, noPager, nullptr, notice, nullptr},
+  {nullptr, nullptr, emptyTank, nullptr, page, transition, noPager, nullptr, nullptr},
   // Squad's scene is 7200 ms already. Solo needs 18000, the least multiple of the 3600 ms seaweed and
   // bubbles and the 500 ms waiting hop; the empty tank closes in 3600.
   {{0, 0, 0}, {0, 18000, 0}, {0, 3600, 0}},

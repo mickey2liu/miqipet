@@ -63,15 +63,18 @@ def screen_areas(mac_work: bool = False) -> list:
             found = []
         if found:
             return found
+    if sys.platform.startswith("linux"):
+        import desktop_linux
+        try:
+            return desktop_linux.screen_areas()   # work areas without the panels, read on the GUI thread
+        except Exception:   # noqa: BLE001
+            return []
     try:
         screens = list(webview.screens)
     except Exception:
         return []
     if not screens:
         return []
-    if sys.platform.startswith("linux"):
-        import desktop_linux
-        return desktop_linux.screen_areas(screens)   # work areas without the panels (Qt)
     if sys.platform != "darwin":
         return [((s.x, s.y, s.width, s.height),) * 2 for s in screens]
     main_h = screens[0].height
@@ -213,8 +216,7 @@ def list_displays() -> list[dict]:
     elif sys.platform.startswith("linux"):
         try:
             import desktop_linux
-            raw = list(webview.screens)
-            found = desktop_linux.display_list(raw)
+            found = desktop_linux.display_list()
             if found:
                 for m in found:
                     m["orientation"] = _orientation(m["bounds"][2], m["bounds"][3])

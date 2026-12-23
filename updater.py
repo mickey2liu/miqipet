@@ -62,6 +62,7 @@ State machine, read by the menu and the settings page through status():
 from __future__ import annotations
 
 import hashlib
+import http.client
 import os
 import plistlib
 import re
@@ -314,7 +315,7 @@ def fetch_signature(url: str) -> bytes:
             raw = resp.read(MAX_SIG_BYTES + 1)
     except urllib.error.HTTPError as e:
         raise UpdateError(tr("拿不到这个版本的签名（服务器返回 {0}），没有安装", e.code)) from None
-    except (urllib.error.URLError, OSError, ValueError) as e:
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as e:
         raise UpdateError(tr("拿不到这个版本的签名：{0}", getattr(e, 'reason', e))) from None
     if len(raw) > MAX_SIG_BYTES:
         raise UpdateError(tr("这个版本的签名文件太大，没有安装"))
@@ -382,7 +383,7 @@ def download(asset: dict, dest: Path, progress=None) -> Path:
     except urllib.error.HTTPError as e:
         part.unlink(missing_ok=True)
         raise UpdateError(tr("下载失败：服务器返回 {0}", e.code)) from None
-    except (urllib.error.URLError, OSError, ValueError) as e:
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as e:
         part.unlink(missing_ok=True)
         raise UpdateError(tr("下载失败：{0}", getattr(e, 'reason', e))) from None
     if got != size:
@@ -538,14 +539,21 @@ def forget_downloads(keep: str | None = None, base: Path | None = None) -> None:
 
 def prune_installed(current: str = server.APP_VERSION, base: Path | None = None) -> list:
     """Drops <updates>/<version> folders whose version is not newer than the running app (the zip and
-    staged/ of the version just installed, left there by the previous run). apply.log and the
-    apply.failed marker are files, untouched. Returns the names dropped."""
+    staged/ of the version just installed, left there by the previous run), and the apply scripts
+    of earlier updates (a script still finishing keeps running from the open file). apply.log and
+    the apply.failed marker are files, untouched. Returns the names dropped."""
     root = base or updates_dir()
     try:
         children = list(root.iterdir())
     except OSError:
         return []
     dropped = []
+    run = root / scripts_dir().name
+    for script in (run.glob("miqipet-update-*") if run.is_dir() else ()):
+        try:
+            script.unlink()
+        except OSError:   # Windows: PowerShell may still hold it; the next start
+            pass
     for child in children:
         if child.is_dir() and parse_version(child.name) is not None and compare_versions(child.name, current) <= 0:
             shutil.rmtree(child, ignore_errors=True)
@@ -928,6 +936,7 @@ class Updater:
         self.checked_at = None   # time.time() of the last successful check
         self.busy = False
         self.install_after = False
+        self.apply_failed = None   # what the last apply script reported; shown until the user checks or installs
         try:
             dropped = prune_installed()
             if dropped:
@@ -939,7 +948,8 @@ class Updater:
             self._log(f"update: startup housekeeping failed: {e!r}")
             reason = None
         if reason:   # the last apply script failed and reopened the old app: say so (menu, settings page)
-            self.state, self.error = "error", tr("上次更新失败：{0}", reason)
+            self.apply_failed = tr("上次更新失败：{0}", reason)
+            self.state, self.error = "error", self.apply_failed
             self._log(f"update: last apply failed: {reason}")
 
     # ── what the UI shows ──
@@ -978,10 +988,17 @@ class Updater:
         threading.Thread(target=loop, name="update-schedule", daemon=True).start()
 
     def check(self, manual: bool = True) -> None:
+        """manual: the user asked. The scheduled check is quiet: it only ever adds an offer. When it
+        cannot reach the server, what was shown before stays (an offer found earlier, an error), and a
+        failed apply stays on display until the user checks or installs."""
         with self.lock:
             if self.busy or self.state in ("downloading", "ready"):
                 return
             self.busy = True
+            before, before_error = self.state, self.error
+            if manual:
+                self.apply_failed = None   # the user has seen it and asks again
+            failed = self.apply_failed
         self._set("checking", error=None)
 
         def run():
@@ -992,8 +1009,8 @@ class Updater:
                     self.busy = False
                 if manual:
                     self._set("error", error=tr("检查更新失败：{0}", e))
-                else:
-                    self._set("idle")   # the scheduled check stays quiet when offline
+                else:   # offline: back to what was shown (the offer's version and asset were not touched)
+                    self._set(before if before in ("available", "error") else "idle", error=before_error)
                 self._log(f"update check: {e}")
                 return
             except Exception as e:   # noqa: BLE001  never leave the state stuck on "checking"
@@ -1005,12 +1022,13 @@ class Updater:
             with self.lock:
                 self.busy = False
                 self.checked_at = time.time()
+            # A failed apply stays on display ("error"; with an offer it carries the retry)
             if found is None:
-                self._set("idle", version=None, notes="", url="", asset=None)
+                self._set("error" if failed else "idle", error=failed, version=None, notes="", url="", asset=None)
                 self._log(f"update check: {server.APP_VERSION} is current")
             else:
-                self._set("available", version=found["version"], notes=found["notes"], url=found["url"],
-                          asset=found["asset"], pct=0)
+                self._set("error" if failed else "available", error=failed, version=found["version"],
+                          notes=found["notes"], url=found["url"], asset=found["asset"], pct=0)
                 self._log(f"update check: {found['version']} available (running {server.APP_VERSION})")
 
         threading.Thread(target=run, name="update-check", daemon=True).start()
@@ -1029,6 +1047,7 @@ class Updater:
                 staged, version = None, self.version
             else:
                 return
+            self.apply_failed = None   # the user is trying again
         if staged is None:
             self._set("downloading", pct=0, error=None)
 
@@ -1061,8 +1080,8 @@ class Updater:
                     forget_downloads(keep=version)
                     self._set("ready", staged=staged, pct=100)
                     self._log(f"update {version}: downloaded and verified at {staged}")
-                with self.lock:
-                    self.busy = False
+                # Still busy: apply_and_relaunch ends the process, and a second click in between
+                # must not start a second apply script. When it refuses, the handlers below let go
                 self._log(f"update {version}: applying and relaunching")
                 apply_and_relaunch(staged, self._quit)
             except UpdateError as e:

@@ -9,7 +9,7 @@
 // lands exactly on the next one down: HI -> MID -> LO, and BG -> BG. A sleeping row adds no colour.
 #define BG       RGB(0, 24, 16)      // 565 (0, 6, 2)
 #define SCAN     RGB(0, 8, 0)        // every other row of the background
-#define BLACK    0x0000              // tube corners, text on amber and on the toast
+#define BLACK    0x0000              // tube corners, text on amber
 #define HI       RGB(48, 252, 112)   // (6, 63, 14)
 #define MID      RGB(24, 136, 64)    // (3, 34, 8) = dimColor(HI)
 #define LO       RGB(8, 80, 40)      // (1, 20, 5) = dimColor(MID)
@@ -505,7 +505,7 @@ static void idleScreen(unsigned long now) {
     small(head, x, 14, HI, 2);
     canvas.drawFastHLine(x, 34, min((int)r, DISP_W - 2 * x), LO);
   }
-  static const char* const LOG[3][2] = {{"> 主题  ", "荧光终端"}, {"> 串口  ", "115200"}, {"> 会话  ", "0"}};
+  static const char* const LOG[3][2] = {{"> 主题  ", "荧光终端"}, {"> 屏幕  ", "240x240"}, {"> 会话  ", "0"}};
   int16_t cursorX = x, cursorY = 46;
   for (uint8_t i = 0; i < 3; i++) {
     r = typed(i + 1);
@@ -545,55 +545,21 @@ static void idleScreen(unsigned long now) {
 
 static void overlay(unsigned long) { corners(true, true); }
 
-// The only confirmation of a cfg line: an inverse box, one line per changed setting
-static void toast(const char* msg, unsigned long) {
-  const char* parts[3];
-  uint8_t lens[3], n = 0;
-  for (const char* p = msg; *p && n < 3;) {
-    const char* sep = strstr(p, "  ");
-    size_t len = sep ? (size_t)(sep - p) : strlen(p);
-    parts[n] = p;
-    lens[n++] = (uint8_t)min(len, (size_t)40);
-    if (!sep) break;
-    p = sep + 2;
-  }
-  char line[3][41];
-  int16_t widest = 0;
-  for (uint8_t i = 0; i < n; i++) {
-    memcpy(line[i], parts[i], lens[i]);
-    line[i][lens[i]] = 0;
-    widest = max(widest, (int16_t)labelFont.getUTF8Width(line[i]));
-  }
-  // A small terminal window: dark title strip, then the settings in black on bright green
-  const int16_t pad = 14, lineH = 18, head = 16;
-  int16_t w = min(max(widest + 2 * pad, 128), DISP_W - 16), h = head + n * lineH + 8;
-  int16_t x = (DISP_W - w) / 2, y = (DISP_H - h) / 2;
-  canvas.fillRect(x + 3, y + 3, w, h, BLACK);   // shadow, so the box lifts off whatever is under it
-  canvas.fillRect(x, y, w, h, HI);
-  canvas.fillRect(x + 2, y + 2, w - 4, head - 2, BLACK);
-  text("设置", x + 7, y + 14, HI);
-  for (uint8_t i = 0; i < n; i++) {
-    int16_t lw = labelFont.getUTF8Width(line[i]);
-    text(line[i], x + (w - lw) / 2, y + head + (i + 1) * lineH - 3, BLACK);
-  }
-}
-
 static void enter(unsigned long) { idleShown = false; }
 
 const Theme THEME_PHOSPHOR = {
-  3, "phosphor", "荧光终端", "绿色荧光屏上的会话进程表", 0x33FF77, 2, 6, 0,
+  3, "phosphor", "荧光终端", "绿色荧光屏上的会话进程表", 0x33FF77, 6, 0,
   {
     BG, SCAN, AMBER, RED,                  // bg gap waitFlash errorFrame
     BG, LO, HI, MID, MID,                  // plate tileBorder text tag more
     BG, HI, LO,                            // pagerBg pagerOn pagerOff
     MID, BG,                               // smoke sleepTarget
-    HI, BLACK,                             // toastBg toastText
     {MID, HI, HI, AMBER, PALE, RED, LO},
     {PALE, PALE, PALE, PALE, PALE, PALE},  // unknown agents: Clawd in a paler green, told apart by tag
     {PALE, HI, MID, PALE, HI, MID},
   },
   SKINS, KNOT_LOGO,
   {I_GEAR_A, I_GEAR_B, I_KEYS_A, I_KEYS_B, I_ASK, I_CHECK, I_CROSS, I_ZZZ},
-  {nullptr, nullptr, idleScreen, overlay, page, transition, pagerHeight, pager, toast, enter},
+  {nullptr, nullptr, idleScreen, overlay, page, transition, pagerHeight, pager, enter},
   {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}},
 };

@@ -1,6 +1,5 @@
-// Host stand-in for the Arduino core: virtual clock, scripted serial, recorded backlight.
+// Host stand-in for the Arduino core: a virtual clock and a scripted serial port.
 #pragma once
-#define CLAWD_HOST 1   // theme.h: the host hooks (hostCreature) exist only in builds that use this shim
 #include <math.h>
 #include <stdarg.h>
 #include <stddef.h>
@@ -22,12 +21,8 @@ struct String {
 #define radians(d) ((d) * 0.017453292519943295)
 #define constrain(x, low, high) ((x) < (low) ? (low) : ((x) > (high) ? (high) : (x)))
 #define PROGMEM
-#define HIGH 1
-#define LOW 0
-#define OUTPUT 1
 #define PSTR(x) (x)
 #define F(x) (x)
-#define ESP_ARDUINO_VERSION_MAJOR 3
 typedef bool boolean;
 using std::max;
 using std::min;
@@ -49,29 +44,11 @@ inline unsigned long micros() { return g_host_ms * 1000; }
 inline void delay(unsigned long ms) { g_host_ms += ms; }
 inline void yield() {}
 
-extern int g_host_blk_pin, g_host_blk_duty, g_host_blk_bits;
-inline void pinMode(int, int) {}
-inline void digitalWrite(int pin, int v) {
-  g_host_blk_pin = pin;
-  g_host_blk_duty = v ? -1 : 0;  // -1: driven fully on without LEDC
-}
-inline bool ledcAttach(int pin, uint32_t, uint8_t bits) {
-  g_host_blk_pin = pin;
-  g_host_blk_bits = bits;
-  return true;
-}
-inline bool ledcWrite(int, uint32_t duty) {
-  g_host_blk_duty = duty;
-  return true;
-}
-
 // Input comes from the scene; everything printed is counted, so "silent on success" can be checked.
 struct HostSerial {
   std::string rx;
   size_t rxPos = 0, txBytes = 0;
   bool echo = false;
-  void setRxBufferSize(size_t) {}
-  void begin(long) {}
   int available() { return rxPos < rx.size(); }
   int read() { return (uint8_t)rx[rxPos++]; }
   void tx(const char* s, size_t n) {

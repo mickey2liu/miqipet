@@ -1,23 +1,19 @@
 /*
- * MiqiPet — ESP32-C3 Super Mini + ST7789 1.54" 240x240
+ * MiqiPet: the pet's screen, 240x240.
  *
  * Desktop squad: every CLI session is a pixel creature with a name and a
  * state. A theme sets how many share a page (4 by default, filling the
  * screen); more pages rotate on their own.
+ *
+ * Written as an Arduino sketch (setup, loop, lines read from Serial) and run by a host that
+ * includes it: tools/wasm_main.cpp for the desktop app, tools/preview/harness.cpp for the previews.
+ * The host supplies the clock and the input (tools/preview/shim) and takes every frame in
+ * host_frame().
  */
 #include <Adafruit_GFX.h>
-#include <Adafruit_ST7789.h>
-#include <SPI.h>
 #include <ArduinoJson.h>
 #include <U8g2_for_Adafruit_GFX.h>
-#include <Preferences.h>
 #include "theme.h"
-#include "ble_link.h"
-
-#define TFT_CS  4
-#define TFT_DC  1
-#define TFT_RST 2
-#define TFT_BLK 3
 
 #define DONE_REVERT_MS    3000UL           // Done → Idle after 3s
 #define SLEEP_IDLE_MS     (5UL*60*1000)    // 5 minutes without events
@@ -31,25 +27,10 @@
 #define URGENT_HOLD_MS 10000UL
 
 #define LINE_MAX 320
-#define SERIAL_RX_BYTES 4096  // input is only read between frames; the default 256 loses lines
 
-#define DEFAULT_ROTATION   1
-#define DEFAULT_BRIGHTNESS 100
-#define MIN_BRIGHTNESS     10
-#define MAX_BRIGHTNESS     100
-#define BLK_PWM_HZ         5000
-#define BLK_PWM_BITS       8
-#define SAVE_DELAY_MS      1500UL   // dragging a slider costs one flash write, not one per step
-#define TOAST_MS           3000UL
-
-Adafruit_ST7789 tft = Adafruit_ST7789(TFT_CS, TFT_DC, TFT_RST);
 // Full-screen buffer: no flicker between cells
-#ifdef CLAWD_HOST
 FrameCanvas canvas(DISP_W, DISP_H);
-#else
-static uint16_t framePixels[DISP_W * DISP_H];
-FrameCanvas canvas(framePixels);
-#endif
+void host_frame(const uint16_t* buf, int w, int h);   // the host's: the frame just drawn
 U8G2_FOR_ADAFRUIT_GFX labelFont;       // Chinese-capable text for session labels
 
 #define THEME_ENTRY(t) &t,
@@ -64,21 +45,19 @@ uint8_t nextColor = 0;
 uint8_t currentPage = 0;
 int8_t slideTo = -1;                // target page while sliding, -1 = not sliding
 unsigned long slideStartMs = 0;
-Gaze gaze = {0, 0};                 // the desktop pet's host sets it; on the board it stays (0, 0)
+Gaze gaze = {0, 0};                 // the host sets it (the pet's eyes follow the mouse)
 unsigned long lastPageMs = 0;
 char urgentId[9] = "";              // session the screen is holding on
 unsigned long urgentUntilMs = 0;
 
 unsigned long lastFrameMs = 0;
 
-// Serial and Bluetooth each get their own buffer: a line half-received on one must not
-// swallow bytes from the other.
 struct LineReader {
   char buf[LINE_MAX];
   size_t len = 0;
   void feed(char c);
 };
-LineReader serialLines, bleLines;
+LineReader serialLines;
 
 uint16_t stateColor(Mood m) { return T->pal.state[m < MOOD_UNKNOWN ? m : MOOD_IDLE]; }
 
@@ -236,32 +215,7 @@ void tickSessions() {
   }
 }
 
-// ── Settings ────────────────────────────────────────────────────
-// {"cfg":{"theme":N,"rotation":R,"brightness":B}}, every key optional.
-
-Preferences prefs;
-uint8_t rotation = DEFAULT_ROTATION;
-uint8_t brightness = DEFAULT_BRIGHTNESS;
-uint8_t savedTheme, savedRotation, savedBrightness;   // what NVS holds
-// Keys a cfg changed. Only these are saved, so a value this firmware cannot use stays in NVS.
-enum : uint8_t { DIRTY_THEME = 1, DIRTY_ROTATION = 2, DIRTY_BRIGHTNESS = 4 };
-uint8_t settingsDirty = 0;
-unsigned long settingsChangedMs = 0;
-char toast[64] = "";
-unsigned long toastUntilMs = 0;
-
-#ifndef CLAWD_HOST
-static void* scratchBlock = nullptr;
-static size_t scratchBytes = 0;
-
-void* themeScratch(size_t bytes) {
-  if (scratchBlock && scratchBytes == bytes) return scratchBlock;
-  free(scratchBlock);
-  scratchBlock = malloc(bytes);
-  scratchBytes = scratchBlock ? bytes : 0;
-  return scratchBlock;
-}
-#endif
+// ── Themes ──────────────────────────────────────────────────────
 
 const Theme* findTheme(int id) {
   for (const Theme* t : THEMES) {
@@ -279,158 +233,12 @@ void useTheme(const Theme* t, unsigned long now) {
     slideTo = -1;
     lastPageMs = now;
   }
-#ifndef CLAWD_HOST
-  free(scratchBlock);   // the theme being left borrowed it
-  scratchBlock = nullptr;
-#endif
   T = t;
   if (T->ops.enter) T->ops.enter(now);
 }
 
-void setBacklight(uint8_t percent) {
-  uint32_t duty = percent * ((1UL << BLK_PWM_BITS) - 1) / 100;   // the core treats all ones as fully on
-#if ESP_ARDUINO_VERSION_MAJOR >= 3
-  ledcWrite(TFT_BLK, duty);
-#else
-  ledcWrite(0, duty);
-#endif
-}
-
-void beginBacklight() {
-#if ESP_ARDUINO_VERSION_MAJOR >= 3
-  if (!ledcAttach(TFT_BLK, BLK_PWM_HZ, BLK_PWM_BITS)) {   // better fixed brightness than a dark screen
-    pinMode(TFT_BLK, OUTPUT);
-    digitalWrite(TFT_BLK, HIGH);
-    return;
-  }
-#else
-  ledcSetup(0, BLK_PWM_HZ, BLK_PWM_BITS);
-  ledcAttachPin(TFT_BLK, 0);
-#endif
-  setBacklight(brightness);
-}
-
-void loadSettings() {
-  prefs.begin("clawd-mood", false);
-  savedTheme = prefs.getUChar("theme", THEMES[0]->id);
-  savedRotation = prefs.getUChar("rotation", DEFAULT_ROTATION);
-  savedBrightness = prefs.getUChar("brightness", DEFAULT_BRIGHTNESS);
-  prefs.end();
-  // An id this firmware lacks (downgrade) draws theme 1 but stays saved, for the next upgrade
-  const Theme* t = findTheme(savedTheme);
-  useTheme(t ? t : THEMES[0], millis());
-  rotation = savedRotation <= 3 ? savedRotation : DEFAULT_ROTATION;
-  brightness = constrain(savedBrightness, MIN_BRIGHTNESS, MAX_BRIGHTNESS);
-}
-
-void tickSettingsSave() {
-  if (!settingsDirty || millis() - settingsChangedMs < SAVE_DELAY_MS) return;
-  bool theme = (settingsDirty & DIRTY_THEME) && T->id != savedTheme;
-  bool rot = (settingsDirty & DIRTY_ROTATION) && rotation != savedRotation;
-  bool bright = (settingsDirty & DIRTY_BRIGHTNESS) && brightness != savedBrightness;
-  settingsDirty = 0;
-  if (!theme && !rot && !bright) return;
-  prefs.begin("clawd-mood", false);
-  if (theme) prefs.putUChar("theme", savedTheme = T->id);
-  if (rot) prefs.putUChar("rotation", savedRotation = rotation);
-  if (bright) prefs.putUChar("brightness", savedBrightness = brightness);
-  prefs.end();
-}
-
-// The link is one-way, so the toast is the only confirmation the host's user gets
-// snprintf returns what it would have written: clamped, so a long theme name truncates the toast
-// instead of pushing n past msg (sizeof(msg) - n would wrap around)
-static size_t clampLen(int written, size_t at, size_t size) {
-  if (written < 0) return at;
-  size_t n = at + (size_t)written;
-  return n < size ? n : size - 1;
-}
-
-void handleCfg(JsonObjectConst cfg) {
-  char msg[sizeof(toast)] = "";
-  size_t n = 0;
-  if (cfg["theme"].is<int>()) {
-    const Theme* t = findTheme(cfg["theme"].as<int>());
-    if (!t) t = THEMES[0];
-    if (t != T) {
-      useTheme(t, millis());
-      settingsDirty |= DIRTY_THEME;
-      n = clampLen(snprintf(msg + n, sizeof(msg) - n, "主题 %s  ", T->name), n, sizeof(msg));
-    }
-  }
-  if (cfg["rotation"].is<int>()) {
-    int r = cfg["rotation"].as<int>();
-    if (r >= 0 && r <= 3 && r != rotation) {
-      rotation = r;
-      tft.setRotation(rotation);
-      settingsDirty |= DIRTY_ROTATION;
-      n = clampLen(snprintf(msg + n, sizeof(msg) - n, "方向 %d°  ", rotation * 90), n, sizeof(msg));
-    }
-  }
-  if (cfg["brightness"].is<float>()) {
-    float b = constrain(cfg["brightness"].as<float>(), (float)MIN_BRIGHTNESS, (float)MAX_BRIGHTNESS);
-    if ((uint8_t)b != brightness) {
-      brightness = b;
-      setBacklight(brightness);
-      settingsDirty |= DIRTY_BRIGHTNESS;
-      n = clampLen(snprintf(msg + n, sizeof(msg) - n, "亮度 %d%%  ", brightness), n, sizeof(msg));
-    }
-  }
-  if (!n) return;
-  if (n == sizeof(msg) - 1) {   // cut short: drop a character the cut left half-written
-    size_t lead = n;
-    while (lead && ((uint8_t)msg[lead - 1] & 0xC0) == 0x80) lead--;
-    if (lead) {
-      uint8_t b = msg[lead - 1];
-      size_t len = b >= 0xF0 ? 4 : b >= 0xE0 ? 3 : b >= 0xC0 ? 2 : 1;
-      if (n - (lead - 1) < len) msg[n = lead - 1] = 0;
-    }
-  }
-  while (n && msg[n - 1] == ' ') msg[--n] = 0;   // the separator after the last item
-  strlcpy(toast, msg, sizeof(toast));
-  toastUntilMs = millis() + TOAST_MS;
-  settingsChangedMs = millis();
-}
-
-// The firmware's version: the 7-character commit CI builds it from (-DMIQIPET_FW="abc1234"); "dev"
-// for a local build. The app reads it to tell whether the board is out of date and offer an update.
-#ifndef MIQIPET_FW
-#define MIQIPET_FW "dev"
-#endif
-
-// {"hello":1} from the host (the daemon sends one after opening the port): one line back,
-// {"dev":{"fw":..., "chip":..., "theme":N, "rotation":R, "brightness":B, "themes":[ids]}}.
-// The only line printed on success, and only when asked: someone is reading, and it is skipped
-// when the TX buffer could not take it (a full buffer would stall the main loop).
-void replyHello() {
-  char buf[256];
-#ifdef CLAWD_HOST
-  unsigned long long chip = 0;
-#else
-  unsigned long long chip = ESP.getEfuseMac();
-#endif
-  int n = snprintf(buf, sizeof(buf), "{\"dev\":{\"fw\":\"%s\",\"chip\":\"%012llx\",\"theme\":%d,\"rotation\":%d,"
-                   "\"brightness\":%d,\"themes\":[", MIQIPET_FW, chip, T->id, rotation, brightness);
-  bool first = true;
-  for (const Theme* t : THEMES) {
-    if (n >= (int)sizeof(buf) - 8) break;
-    n += snprintf(buf + n, sizeof(buf) - n, first ? "%d" : ",%d", t->id);
-    first = false;
-  }
-  if (n >= (int)sizeof(buf) - 4) return;
-  n += snprintf(buf + n, sizeof(buf) - n, "]}}\n");
-#ifndef CLAWD_HOST
-  if (Serial.availableForWrite() < n) return;
-#endif
-  Serial.print(buf);
-}
-
-// A warning about a line from the host. Skipped when the TX buffer could not take it: with nobody
-// reading the port, a full buffer would stall the main loop.
+// A warning about a line from the host
 void warnLine(const char* what, const char* detail) {
-#ifndef CLAWD_HOST
-  if (Serial.availableForWrite() < (int)(strlen(what) + strlen(detail) + 2)) return;
-#endif
   Serial.print(what);
   Serial.println(detail);
 }
@@ -441,16 +249,6 @@ void handleLine(const char* line) {
   DeserializationError err = deserializeJson(doc, line);
   if (err) {
     warnLine("[warn] bad json: ", line);
-    return;
-  }
-  if (!doc["hello"].isNull()) {   // not a session either
-    replyHello();
-    return;
-  }
-  // A settings line is never a session: not created, not touched, not woken
-  JsonVariantConst cfg = doc["cfg"];
-  if (!cfg.isNull()) {
-    if (cfg.is<JsonObjectConst>()) handleCfg(cfg);
     return;
   }
   const char* id = doc["session"] | "default";
@@ -517,14 +315,6 @@ void LineReader::feed(char c) {
 
 void pollSerial() {
   while (Serial.available()) serialLines.feed(Serial.read());
-}
-
-void pollBle() {
-  char chunk[128];
-  size_t n;
-  while ((n = bleRead(chunk, sizeof(chunk))) > 0) {
-    for (size_t i = 0; i < n; i++) bleLines.feed(chunk[i]);
-  }
 }
 
 // ── Paging ──────────────────────────────────────────────────────
@@ -657,7 +447,7 @@ void drawCreature(const char* src, uint8_t color, Mood mood, unsigned long since
   uint16_t body = tinted ? T->pal.state[MOOD_WAITING] : strcmp(k.src, src) ? T->pal.fallback[color] : k.body;
   unsigned long t = now - sinceMs;
   uint8_t lift = max(u, (uint8_t)2);   // a 1px hop is invisible on a follower
-  HOST_CREATURE(src, color, sinceMs, x, feetY - 9 * u, 12 * u, 9 * u);
+  hostCreature(src, color, sinceMs, x, feetY - 9 * u, 12 * u, 9 * u);
 
   if (mood == MOOD_SLEEPING) {     // squashed flat, eyes shut
     drawTorso(k, dimColor(body), dimColor(k.accent), dimColor(k.face), x, feetY - 4 * u, u, 2);
@@ -896,42 +686,7 @@ void drawPager(uint8_t pages, uint8_t active, int16_t y, int16_t h, unsigned lon
   }
 }
 
-void drawToast() {
-  const int16_t h = 20, y = DISP_H - PAGER_H - h - 4;
-  canvas.fillRect(0, y, DISP_W, h, T->pal.toastBg);
-  canvas.drawFastHLine(0, y, DISP_W, T->pal.toastText);
-  drawLabelCentered(toast, y + 15, T->pal.toastText);
-}
-
-#ifdef CLAWD_PROFILE
-// Compile with -DCLAWD_PROFILE to measure on the device: every 5 s, frame cost in microseconds.
-// late = frames that took longer than their slot, so slides that run under 50 ms show up here.
-#define PROFILE_EVERY_MS 5000UL
-unsigned long profileSinceMs = 0, profileFrames = 0, profileLate = 0;
-unsigned long profileRenderSum = 0, profilePushSum = 0, profileRenderMax = 0, profilePushMax = 0;
-
-void profileFrame(unsigned long renderUs, unsigned long pushUs, unsigned long slotMs) {
-  profileFrames++;
-  profileRenderSum += renderUs;
-  profilePushSum += pushUs;
-  profileRenderMax = max(profileRenderMax, renderUs);
-  profilePushMax = max(profilePushMax, pushUs);
-  if (renderUs + pushUs > slotMs * 1000) profileLate++;
-  if (millis() - profileSinceMs < PROFILE_EVERY_MS) return;
-  Serial.printf("[profile] %s frames=%lu late=%lu render avg=%lu max=%lu push avg=%lu max=%lu"
-                " heap free=%lu min=%lu ble=%d\n", T->key,
-                profileFrames, profileLate, profileRenderSum / profileFrames, profileRenderMax,
-                profilePushSum / profileFrames, profilePushMax, (unsigned long)ESP.getFreeHeap(),
-                (unsigned long)ESP.getMinFreeHeap(), bleConnected());
-  profileSinceMs = millis();
-  profileFrames = profileLate = profileRenderSum = profilePushSum = profileRenderMax = profilePushMax = 0;
-}
-#endif
-
 void render() {
-#ifdef CLAWD_PROFILE
-  unsigned long renderStartUs = micros();
-#endif
   unsigned long now = millis();
   uint8_t pages = pageCount();
   int16_t pagerH = T->ops.pagerHeight ? T->ops.pagerHeight(pages) : pages > 1 ? PAGER_H : 0;
@@ -960,43 +715,22 @@ void render() {
     if (T->ops.pager) T->ops.pager(pages, active, contentH, pagerH, now);
     else drawPager(pages, active, contentH, pagerH, now);
   }
-  if (toast[0]) {
-    if ((long)(toastUntilMs - now) <= 0) toast[0] = 0;
-    else if (T->ops.toast) T->ops.toast(toast, now);
-    else drawToast();
-  }
 
-#ifdef CLAWD_PROFILE
-  unsigned long pushStartUs = micros();
-#endif
-  tft.drawRGBBitmap(0, 0, canvas.getBuffer(), DISP_W, DISP_H);
-#ifdef CLAWD_PROFILE
-  profileFrame(pushStartUs - renderStartUs, micros() - pushStartUs, slideTo >= 0 ? SLIDE_FRAME_MS : FRAME_MS);
-#endif
+  host_frame(canvas.getBuffer(), DISP_W, DISP_H);
 }
 
 void setup() {
-  Serial.setRxBufferSize(SERIAL_RX_BYTES);
-  Serial.begin(115200);
-  loadSettings();
-  beginBacklight();
-  SPI.begin(8, -1, 10, TFT_CS);   // SCK=8, MOSI=10 (ESP32-C3 pin remap)
-  tft.setSPISpeed(40000000);
-  tft.init(DISP_W, DISP_H);
-  tft.setRotation(rotation);
+  useTheme(THEMES[0], millis());
   canvas.setTextWrap(false);      // a tag past the right edge mid-slide would land on the left one
   labelFont.begin(canvas);
   labelFont.setFont(u8g2_font_wqy12_t_gb2312b);  // resets font mode, so set it first
   labelFont.setFontMode(1);
-  bleBegin();
 }
 
 void loop() {
   pollSerial();
-  pollBle();
   tickSessions();
   tickPaging();
-  tickSettingsSave();
   unsigned long now = millis();
   unsigned long frameMs = slideTo >= 0 ? SLIDE_FRAME_MS : FRAME_MS;
   if (now - lastFrameMs >= frameMs) {
