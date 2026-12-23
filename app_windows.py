@@ -132,7 +132,7 @@ class WindowsMixin:
         return f"clawd.setMode({json.dumps(self._style_payload('flash'))})"
 
     def pet_ready(self) -> None:
-        self.pet.run_js(f"clawd.setScale({self.prefs['scale']});" + self.pet_mode())
+        self.page_js(self.pet, f"clawd.setScale({self.prefs['scale']});" + self.pet_mode())
         self.gaze_sent = None   # a (re)loaded page looks straight ahead until told otherwise
         with self.queue_lock:
             reloaded = self.pet_is_ready
@@ -147,7 +147,7 @@ class WindowsMixin:
                 except OSError:
                     pass
         for line in queued:
-            self.pet.run_js(f"clawd.feed({json.dumps(line, ensure_ascii=False)})")
+            self.page_js(self.pet, f"clawd.feed({json.dumps(line, ensure_ascii=False)})")
         self.push_approvals()
 
     def to_pet(self, line: str) -> None:
@@ -156,7 +156,7 @@ class WindowsMixin:
                 self.pet_queue = (self.pet_queue + [line])[-PET_QUEUE_MAX:]
                 return
         try:
-            self.pet.run_js(f"clawd.feed({json.dumps(line, ensure_ascii=False)})")
+            self.page_js(self.pet, f"clawd.feed({json.dumps(line, ensure_ascii=False)})")
         except Exception as e:
             log(f"pet: {e}")
 
@@ -222,7 +222,7 @@ class WindowsMixin:
         """A line on the pet's banner for a moment (clawd.toast), for what a click did or could not do."""
         if self.pet is not None:
             try:
-                self.pet.run_js(f"clawd.toast({json.dumps(text, ensure_ascii=False)})")
+                self.page_js(self.pet, f"clawd.toast({json.dumps(text, ensure_ascii=False)})")
             except Exception as e:   # noqa: BLE001
                 log(f"pet toast: {e}")
 
@@ -260,14 +260,14 @@ class WindowsMixin:
             at = local() if self.prefs["show"] else None
             if at != hover_sent:
                 try:
-                    pet.run_js(f"clawd.hover({json.dumps(at)})")
+                    self.page_js(pet, f"clawd.hover({json.dumps(at)})")
                     hover_sent = at
                 except Exception as e:
                     log(f"hover: {e}")
             if want == self.gaze_sent:
                 continue
             try:
-                pet.run_js(f"clawd.gaze({want[0]}, {want[1]})")
+                self.page_js(pet, f"clawd.gaze({want[0]}, {want[1]})")
             except Exception as e:
                 log(f"gaze: {e}")
                 continue

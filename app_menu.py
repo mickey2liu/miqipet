@@ -4,7 +4,6 @@ A mixin of app.DesktopApp: the methods use the state its __init__ sets up."""
 
 import json
 import sys
-import threading
 
 from appdefs import MAX_MENU_SESSIONS, STATE_TEXT
 from applog import log
@@ -83,16 +82,10 @@ class MenuMixin:
 
     def approvals_changed(self) -> None:
         """The permission requests waiting for an answer changed (approvals.py): the menu, the pet
-        and the Command Deck all show them. Reached from any thread, the GUI thread included: the
-        menu opening (its listing sweeps the requests whose hook is gone) and the system asking the
-        app to quit. run_js waits for the GUI thread to run the script, so on that thread it would
-        wait for itself: the pages are told from another one."""
+        and the Command Deck all show them. Reached from any thread, the GUI thread included (the
+        system asking the app to quit): page_js keeps the pages' scripts off that thread."""
         self.refresh_menu()
-        if self.quitting:
-            return   # the windows are closing
-        if threading.current_thread() is threading.main_thread():
-            threading.Thread(target=self.push_approvals, name="approvals-push", daemon=True).start()
-        else:
+        if not self.quitting:   # else the windows are closing
             self.push_approvals()
 
     def push_approvals(self) -> None:
@@ -110,12 +103,12 @@ class MenuMixin:
         if self.pet is not None and self.pet_is_ready:
             try:
                 buttons = json.dumps(not self.prefs["click_through"])
-                self.pet.run_js(f"window.clawd && clawd.approvals && clawd.approvals({data}, {buttons})")
+                self.page_js(self.pet, f"window.clawd && clawd.approvals && clawd.approvals({data}, {buttons})")
             except Exception as e:   # noqa: BLE001
                 log(f"pet approvals: {e}")
         if self.deck is not None and self.deck_is_ready:
             try:
-                self.deck.run_js(f"window.clawdDeck && clawdDeck.approvals && clawdDeck.approvals({data})")
+                self.page_js(self.deck, f"window.clawdDeck && clawdDeck.approvals && clawdDeck.approvals({data})")
             except Exception as e:   # noqa: BLE001
                 log(f"deck approvals: {e}")
 

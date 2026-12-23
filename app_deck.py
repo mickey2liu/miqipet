@@ -265,7 +265,7 @@ class DeckMixin:
     def _show_deck_window(self, deck, show: bool) -> None:
         if self.deck_is_ready:
             try:
-                deck.run_js(f"window.clawdDeck && clawdDeck.setPaused({json.dumps(not show)})")
+                self.page_js(deck, f"window.clawdDeck && clawdDeck.setPaused({json.dumps(not show)})")
             except Exception as e:   # noqa: BLE001
                 log(f"deck pause: {e}")
         desktop.show_deck(deck, show, self._effective_deck_level())
@@ -287,7 +287,7 @@ class DeckMixin:
     def push_deck_mode(self) -> None:
         if self.deck is not None and self.deck_is_ready:
             try:
-                self.deck.run_js(self.deck_mode())
+                self.page_js(self.deck, self.deck_mode())
             except Exception as e:   # noqa: BLE001
                 log(f"deck mode: {e}")
 
@@ -306,7 +306,7 @@ class DeckMixin:
                         "bounds": d["bounds"], "orientation": d["orientation"]} if d else None,
         }
         try:
-            self.deck.run_js(f"window.clawdDeck && clawdDeck.setMeta({json.dumps(payload, ensure_ascii=False)})")
+            self.page_js(self.deck, f"window.clawdDeck && clawdDeck.setMeta({json.dumps(payload, ensure_ascii=False)})")
         except Exception as e:   # noqa: BLE001
             log(f"deck meta: {e}")
 
@@ -325,9 +325,9 @@ class DeckMixin:
         self.push_approvals()
         snap = self.alerts.snapshot()
         try:
-            deck.run_js(f"window.clawdDeck && clawdDeck.hydrate({json.dumps(snap, ensure_ascii=False)})")
+            self.page_js(deck, f"window.clawdDeck && clawdDeck.hydrate({json.dumps(snap, ensure_ascii=False)})")
             if not self.deck_visible:
-                deck.run_js("window.clawdDeck && clawdDeck.setPaused(true)")
+                self.page_js(deck, "window.clawdDeck && clawdDeck.setPaused(true)")
         except Exception as e:   # noqa: BLE001
             log(f"deck ready: {e}")
         self.style_deck_window()
@@ -338,14 +338,14 @@ class DeckMixin:
         if not self.deck_is_ready:
             return
         try:
-            self.deck.run_js(f"window.clawdDeck && clawdDeck.feed({json.dumps(line, ensure_ascii=False)})")
+            self.page_js(self.deck, f"window.clawdDeck && clawdDeck.feed({json.dumps(line, ensure_ascii=False)})")
         except Exception as e:   # noqa: BLE001
             log(f"deck: {e}")
 
     def deck_toast(self, text: str) -> None:
         if self.deck is not None and self.deck_is_ready:
             try:
-                self.deck.run_js(f"window.clawdDeck && clawdDeck.toast({json.dumps(text, ensure_ascii=False)})")
+                self.page_js(self.deck, f"window.clawdDeck && clawdDeck.toast({json.dumps(text, ensure_ascii=False)})")
             except Exception as e:   # noqa: BLE001
                 log(f"deck toast: {e}")
 

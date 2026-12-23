@@ -33,6 +33,7 @@ import platform
 import runpy
 import subprocess
 import sys
+import queue
 import threading
 import time
 from http.server import ThreadingHTTPServer
@@ -184,6 +185,7 @@ class DesktopApp(WindowsMixin, DeckMixin, MenuMixin, SessionsMixin):
         self.daemon_connected = False
         self.daemon_socket = None
         self.pet = None
+        self.page_pushes: queue.Queue = queue.Queue()   # (window, script) from the GUI thread, see page_js
         self.deck = None               # secondary-display Command Deck window (created lazily on demand)
         self.deck_lock = threading.Lock()
         self.deck_is_ready = False
@@ -258,9 +260,9 @@ class DesktopApp(WindowsMixin, DeckMixin, MenuMixin, SessionsMixin):
             elif key == "scale":
                 size = self.pet_size()
                 desktop.resize_pet(pet, size)
-                pet.run_js(f"clawd.setScale({value})")
+                self.page_js(pet, f"clawd.setScale({value})")
             elif key in ("theme", "flash"):
-                pet.run_js(self.pet_mode())
+                self.page_js(pet, self.pet_mode())
         if key == "theme":
             self.push_deck_mode()
         elif key == "deck_flash":
@@ -287,7 +289,7 @@ class DesktopApp(WindowsMixin, DeckMixin, MenuMixin, SessionsMixin):
             try:
                 if title:
                     window.set_title(title)
-                window.run_js(f"window.i18n && i18n.reload({json.dumps(lang)})")
+                self.page_js(window, f"window.i18n && i18n.reload({json.dumps(lang)})")
             except Exception as e:   # noqa: BLE001  a window being closed
                 log(f"language: {e}")
 
@@ -322,6 +324,31 @@ class DesktopApp(WindowsMixin, DeckMixin, MenuMixin, SessionsMixin):
         except Exception as e:   # noqa: BLE001
             return {"ok": False, "explain": tr("打不开浏览器：{0}", e), "url": url}
         return {"ok": True, "url": url}
+
+    # ── scripts for the pages ──
+
+    def page_js(self, window, script: str) -> None:
+        """Runs a script in a page: the one way the app pushes anything to the pet, the Command Deck
+        or the settings window. run_js waits for the GUI thread to run the script, so called on that
+        thread (a menu action, a window delegate, the system's quit request) it would wait for
+        itself: from there the script goes to one worker, which runs them in the order they came.
+        From any other thread it runs before this returns, and its errors are the caller's."""
+        if window is None:
+            return
+        if threading.current_thread() is threading.main_thread():
+            self.page_pushes.put((window, script))
+        else:
+            window.run_js(script)
+
+    def page_push_loop(self) -> None:
+        while True:
+            window, script = self.page_pushes.get()
+            if self.quitting:
+                continue   # the windows are closing
+            try:
+                window.run_js(script)
+            except Exception as e:   # noqa: BLE001  one script, not the worker
+                log(f"page script: {e!r}")
 
     # ── state for the settings page and the menu ──
 
@@ -441,6 +468,7 @@ class DesktopApp(WindowsMixin, DeckMixin, MenuMixin, SessionsMixin):
         self.notifier = notify.Notifier(on_click=lambda sid: self.jump_to(sid, source="notification"), log=log, tray=self.tray)
         threading.Thread(target=serve_control, args=(self,), name="control", daemon=True).start()
         threading.Thread(target=follow_daemon, args=(self,), name="daemon", daemon=True).start()
+        threading.Thread(target=self.page_push_loop, name="page-push", daemon=True).start()
         threading.Thread(target=self.tick, name="tick", daemon=True).start()
         threading.Thread(target=self.gaze_loop, name="gaze", daemon=True).start()
         threading.Thread(target=self.screen_watch_loop, name="screens", daemon=True).start()

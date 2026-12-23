@@ -1,0 +1,58 @@
+# Runs the checkout's app on macOS and takes it through hook -> daemon -> app -> approval
+# (tools/smoke_mac.py): the app in a config folder of its own, Claude Code hook payloads through
+# hook.sh, a permission request answered through the debug control port, and the system's quit
+# request while another request waits. Nothing is built or uploaded: the macOS package is made and
+# signed outside CI.
+name: macos
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "*.py"
+      - "web/**"
+      - "hook/**"
+      - "tools/smoke_mac.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/macos.yml"
+  # A pull request from a fork runs with a read-only token and no secrets
+  pull_request:
+    paths:
+      - "*.py"
+      - "web/**"
+      - "hook/**"
+      - "tools/smoke_mac.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/macos.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Project environment
+        run: uv sync --locked
+      - name: Smoke test (hook, daemon, app, approval, quit)
+        run: python3 tools/smoke_mac.py "$RUNNER_TEMP/smoke"
+      - name: Logs
+        if: always()
+        run: |
+          for f in "$RUNNER_TEMP/smoke/app.out" "$RUNNER_TEMP/smoke/cfg/desktop.log" "$RUNNER_TEMP/smoke/tmp/miqipet-daemon.log"; do
+            echo "── $f"; cat "$f" 2>/dev/null || true
+          done
